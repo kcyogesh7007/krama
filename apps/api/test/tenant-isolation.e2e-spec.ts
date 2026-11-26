@@ -10,6 +10,7 @@ import {
   tokenFromMail,
   uniq,
 } from './helpers/app';
+import { complianceIsolationTests } from './helpers/compliance-isolation';
 import { createCase, createEnquiry } from './helpers/pipeline';
 
 const API = '/api/v1';
@@ -246,6 +247,8 @@ describe('Tenant isolation (e2e)', () => {
       expect(kase).toMatchObject({ stage: 'COUNSELLING', intakeYear: 2027 });
     });
   });
+
+  complianceIsolationTests(() => ({ t, a, b }));
 
   describe('branch scoping', () => {
     it("shows a counsellor only their own branch's staff", async () => {

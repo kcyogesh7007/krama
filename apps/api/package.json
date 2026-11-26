@@ -19,6 +19,9 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1178.0",
+    "@krama/bs-date": "workspace:*",
     "@krama/shared": "workspace:*",
     "@nestjs/common": "^12.6.2",
     "@nestjs/config": "^12.1.1",
@@ -33,6 +36,7 @@
     "cookie-parser": "^1.4.7",
     "helmet": "^8.3.0",
     "nestjs-pino": "^5.3.2",
+    "pdfmake": "^0.3.15",
     "pg": "^8.23.1",
     "pino-http": "^11.0.0",
     "reflect-metadata": "^0.2.2",

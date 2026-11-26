@@ -74,6 +74,13 @@ model Organization {
   agreements         Agreement[]
   agreementFeeItems  AgreementFeeItem[]
   sequences          Sequence[]
+  payments           Payment[]
+  refunds            Refund[]
+  idempotencyKeys    IdempotencyKey[]
+  checklistTemplates ChecklistTemplate[]
+  checklistItems     ChecklistTemplateItem[]
+  docRequirements    DocumentRequirement[]
+  documents          Document[]
 
   @@map("organizations")
 }
@@ -98,6 +105,7 @@ model Branch {
   students     Student[]
   enquiries    Enquiry[]
   cases        Case[]
+  payments     Payment[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -130,6 +138,11 @@ model User {
   followUps           EnquiryFollowUp[]
   counselledCases     Case[]               @relation("CaseCounsellor")
   stageEvents         CaseStageEvent[]
+  paymentsRecorded    Payment[]            @relation("PaymentRecordedBy")
+  refundsRequested    Refund[]             @relation("RefundRequestedBy")
+  refundsApproved     Refund[]             @relation("RefundApprovedBy")
+  documentsUploaded   Document[]           @relation("DocumentUploadedByUser")
+  documentsVerified   Document[]           @relation("DocumentVerifiedBy")
 
   @@index([organizationId, role])
   @@map("users")
@@ -290,6 +303,7 @@ model Student {
   cases                  Case[]
   enquiries              Enquiry[]
   agreementsAcknowledged Agreement[]
+  documentsUploaded      Document[]   @relation("DocumentUploadedByStudent")
 
   @@unique([organizationId, phone])
   @@unique([organizationId, email])
@@ -373,13 +387,17 @@ model Case {
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization     @relation(fields: [organizationId], references: [id])
-  branch       Branch           @relation(fields: [branchId], references: [id])
-  student      Student          @relation(fields: [studentId], references: [id])
-  counsellor   User?            @relation("CaseCounsellor", fields: [counsellorId], references: [id])
-  enquiry      Enquiry?         @relation(fields: [enquiryId], references: [id])
-  stageEvents  CaseStageEvent[]
-  agreements   Agreement[]
+  organization         Organization          @relation(fields: [organizationId], references: [id])
+  branch               Branch                @relation(fields: [branchId], references: [id])
+  student              Student               @relation(fields: [studentId], references: [id])
+  counsellor           User?                 @relation("CaseCounsellor", fields: [counsellorId], references: [id])
+  enquiry              Enquiry?              @relation(fields: [enquiryId], references: [id])
+  stageEvents          CaseStageEvent[]
+  agreements           Agreement[]
+  payments             Payment[]
+  refunds              Refund[]
+  documentRequirements DocumentRequirement[]
+  documents            Document[]
 
   @@unique([organizationId, caseNumber])
   @@index([organizationId, stage])
@@ -485,6 +503,11 @@ model Agreement {
   acknowledgedIp          String?                @map("acknowledged_ip")
   acknowledgedUserAgent   String?                @map("acknowledged_user_agent")
   signedCopyKey           String?                @map("signed_copy_key")
+  /// What the student typed as their name when acknowledging (evidence).
+  acknowledgedName        String?                @map("acknowledged_name")
+  /// Hash of the single-use acknowledgement link emailed to the student.
+  ackTokenHash            String?                @unique @map("ack_token_hash")
+  ackTokenExpiresAt       DateTime?              @map("ack_token_expires_at") @db.Timestamptz(3)
   voidedAt                DateTime?              @map("voided_at") @db.Timestamptz(3)
   voidReason              String?                @map("void_reason")
   createdAt               DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -497,6 +520,7 @@ model Agreement {
   supersededBy          Agreement?         @relation("AgreementSupersedes")
   acknowledgedByStudent Student?           @relation(fields: [acknowledgedByStudentId], references: [id])
   feeItems              AgreementFeeItem[]
+  refunds               Refund[]
 
   @@unique([caseId, version])
   @@index([organizationId, caseId, status])
@@ -516,4 +540,221 @@ model AgreementFeeItem {
   agreement    Agreement    @relation(fields: [agreementId], references: [id], onDelete: Cascade)
 
   @@map("agreement_fee_items")
+}
+
+// ───────────── Money (Phase 3). Integer paisa only. ─────────────
+
+/// No CASH, by design: the July 2026 rules require bank or wallet payments.
+enum PaymentMethod {
+  BANK_TRANSFER
+  ESEWA
+  KHALTI
+  FONEPAY
+  CONNECTIPS
+  CARD
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+}
+
+/// Never deleted or edited (DB trigger); mistakes are voided and re-entered.
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  caseId          String        @map("case_id") @db.Uuid
+  branchId        String        @map("branch_id") @db.Uuid
+  amountPaisa     Int           @map("amount_paisa")
+  method          PaymentMethod
+  /// Bank/wallet transaction id. Required: there is no cash.
+  referenceNumber String        @map("reference_number")
+  payerName       String?       @map("payer_name")
+  receivedAt      DateTime      @map("received_at") @db.Timestamptz(3)
+  /// {BRANCH}-{BS fiscal year}-{seq}, e.g. KTM-2083/84-000042. Gapless per branch and year.
+  receiptNumber   String        @map("receipt_number")
+  receiptPdfKey   String?       @map("receipt_pdf_key")
+  note            String?
+  recordedById    String        @map("recorded_by_id") @db.Uuid
+  voidedAt        DateTime?     @map("voided_at") @db.Timestamptz(3)
+  voidReason      String?       @map("void_reason")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  case         Case         @relation(fields: [caseId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  recordedBy   User         @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
+  refunds      Refund[]
+
+  @@unique([organizationId, receiptNumber])
+  /// The same bank/wallet transaction can't be recorded twice.
+  @@unique([organizationId, method, referenceNumber])
+  @@index([organizationId, caseId])
+  @@index([organizationId, receivedAt])
+  @@map("payments")
+}
+
+model Refund {
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String         @map("organization_id") @db.Uuid
+  caseId          String         @map("case_id") @db.Uuid
+  paymentId       String         @map("payment_id") @db.Uuid
+  /// The acknowledged agreement whose refundable fees cap this refund.
+  agreementId     String         @map("agreement_id") @db.Uuid
+  amountPaisa     Int            @map("amount_paisa")
+  reason          String
+  status          RefundStatus   @default(REQUESTED)
+  requestedById   String         @map("requested_by_id") @db.Uuid
+  approvedById    String?        @map("approved_by_id") @db.Uuid
+  approvedAt      DateTime?      @map("approved_at") @db.Timestamptz(3)
+  rejectionReason String?        @map("rejection_reason")
+  /// How the money went back (set when PAID). Also never cash.
+  method          PaymentMethod?
+  referenceNumber String?        @map("reference_number")
+  paidAt          DateTime?      @map("paid_at") @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  case         Case         @relation(fields: [caseId], references: [id])
+  payment      Payment      @relation(fields: [paymentId], references: [id])
+  agreement    Agreement    @relation(fields: [agreementId], references: [id])
+  requestedBy  User         @relation("RefundRequestedBy", fields: [requestedById], references: [id])
+  approvedBy   User?        @relation("RefundApprovedBy", fields: [approvedById], references: [id])
+
+  @@index([organizationId, caseId])
+  @@index([organizationId, status])
+  @@map("refunds")
+}
+
+/// Remembers the response to a payment/refund request so a retried request (double click,
+/// flaky network) returns the same result instead of recording the money twice.
+model IdempotencyKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  key            String
+  /// e.g. "payment.create"
+  scope          String
+  /// SHA-256 of the request; the same key with a different request is rejected.
+  requestHash    String   @map("request_hash")
+  responseStatus Int      @map("response_status")
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, key])
+  @@map("idempotency_keys")
+}
+
+// ───────────── Documents (Phase 3) ─────────────
+
+enum DocumentStatus {
+  PENDING
+  UPLOADED
+  VERIFIED
+  REJECTED
+}
+
+/// A per-destination list of documents a case needs.
+model ChecklistTemplate {
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @map("organization_id") @db.Uuid
+  destinationCountry String    @map("destination_country") @db.Char(2)
+  name               String
+  archivedAt         DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization            @relation(fields: [organizationId], references: [id])
+  items        ChecklistTemplateItem[]
+
+  @@index([organizationId, destinationCountry])
+  @@map("checklist_templates")
+}
+
+model ChecklistTemplateItem {
+  id                  String  @id @default(uuid()) @db.Uuid
+  organizationId      String  @map("organization_id") @db.Uuid
+  checklistTemplateId String  @map("checklist_template_id") @db.Uuid
+  documentType        String  @map("document_type")
+  label               String
+  description         String?
+  required            Boolean @default(true)
+  requiresExpiry      Boolean @default(false) @map("requires_expiry")
+  requestFromStudent  Boolean @default(true) @map("request_from_student")
+  sortOrder           Int     @default(0) @map("sort_order")
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  template     ChecklistTemplate @relation(fields: [checklistTemplateId], references: [id], onDelete: Cascade)
+
+  @@unique([checklistTemplateId, documentType])
+  @@map("checklist_template_items")
+}
+
+/// A document a case needs. Copied from a checklist, so later template edits don't change it.
+model DocumentRequirement {
+  id                 String         @id @default(uuid()) @db.Uuid
+  organizationId     String         @map("organization_id") @db.Uuid
+  caseId             String         @map("case_id") @db.Uuid
+  documentType       String         @map("document_type")
+  label              String
+  description        String?
+  required           Boolean        @default(true)
+  requiresExpiry     Boolean        @default(false) @map("requires_expiry")
+  requestFromStudent Boolean        @default(true) @map("request_from_student")
+  /// Mirrors the latest document's status.
+  status             DocumentStatus @default(PENDING)
+  dueAt              DateTime?      @map("due_at") @db.Timestamptz(3)
+  sortOrder          Int            @default(0) @map("sort_order")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  case         Case         @relation(fields: [caseId], references: [id])
+  documents    Document[]
+
+  @@unique([caseId, documentType])
+  @@index([organizationId, status])
+  @@map("document_requirements")
+}
+
+/// One uploaded file, stored in S3 under org/{orgId}/cases/{caseId}/documents/{id}.
+/// The API never serves the bytes itself, only short-lived presigned URLs.
+model Document {
+  id                  String         @id @default(uuid()) @db.Uuid
+  organizationId      String         @map("organization_id") @db.Uuid
+  caseId              String         @map("case_id") @db.Uuid
+  requirementId       String?        @map("requirement_id") @db.Uuid
+  documentType        String         @map("document_type")
+  fileKey             String         @unique @map("file_key")
+  /// May contain the student's name: never logged.
+  fileName            String         @map("file_name")
+  mimeType            String         @map("mime_type")
+  sizeBytes           Int            @map("size_bytes")
+  /// PENDING until the upload is confirmed (HEAD check).
+  status              DocumentStatus @default(PENDING)
+  expiresOn           DateTime?      @map("expires_on") @db.Date
+  uploadedByUserId    String?        @map("uploaded_by_user_id") @db.Uuid
+  uploadedByStudentId String?        @map("uploaded_by_student_id") @db.Uuid
+  uploadedAt          DateTime?      @map("uploaded_at") @db.Timestamptz(3)
+  verifiedById        String?        @map("verified_by_id") @db.Uuid
+  verifiedAt          DateTime?      @map("verified_at") @db.Timestamptz(3)
+  rejectionReason     String?        @map("rejection_reason")
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization      Organization         @relation(fields: [organizationId], references: [id])
+  case              Case                 @relation(fields: [caseId], references: [id])
+  requirement       DocumentRequirement? @relation(fields: [requirementId], references: [id])
+  uploadedByUser    User?                @relation("DocumentUploadedByUser", fields: [uploadedByUserId], references: [id])
+  uploadedByStudent Student?             @relation("DocumentUploadedByStudent", fields: [uploadedByStudentId], references: [id])
+  verifiedBy        User?                @relation("DocumentVerifiedBy", fields: [verifiedById], references: [id])
+
+  @@index([organizationId, caseId])
+  @@index([organizationId, status])
+  @@index([organizationId, expiresOn])
+  @@map("documents")
 }

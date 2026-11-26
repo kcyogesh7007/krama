@@ -33,19 +33,32 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'AgreementTemplate',
   'Agreement',
   'AgreementFeeItem',
+  'Payment',
+  'Refund',
+  'IdempotencyKey',
+  'ChecklistTemplate',
+  'ChecklistTemplateItem',
+  'DocumentRequirement',
+  'Document',
 ]);
 
 /**
- * Tenant-scoped but not audited: the audit log itself, counters (noise), and the stage
- * history (already a history; the stage change is audited on Case as `case.update`).
+ * Tenant-scoped but not audited: the audit log itself, counters (noise), the stage history
+ * (already a history; the stage change is audited on Case as `case.update`) and stored
+ * idempotency responses (copies of responses to requests that are audited themselves).
  */
-const UNAUDITED_MODELS: ReadonlySet<string> = new Set(['AuditLog', 'Sequence', 'CaseStageEvent']);
+const UNAUDITED_MODELS: ReadonlySet<string> = new Set([
+  'AuditLog',
+  'Sequence',
+  'CaseStageEvent',
+  'IdempotencyKey',
+]);
 
 /** Models without tenant data (auth tokens). Passed through untouched and not audited. */
 export const GLOBAL_MODELS: ReadonlySet<string> = new Set(['RefreshToken', 'PasswordResetToken']);
 
 /** Never written to the audit log in clear. */
-const SECRET_FIELDS = new Set(['passwordHash', 'tokenHash']);
+const SECRET_FIELDS = new Set(['passwordHash', 'tokenHash', 'ackTokenHash']);
 /** Noise in diffs. */
 const IGNORED_DIFF_FIELDS = new Set(['updatedAt']);
 

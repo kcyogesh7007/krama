@@ -43,6 +43,26 @@ export class MailTemplates {
     };
   }
 
+  /** Sent to the student with a single-use link to read and acknowledge their agreement. */
+  agreementToAcknowledge(
+    to: string,
+    p: { orgName: string; firstName: string; caseNumber: string; token: string; days: number },
+  ): MailMessage {
+    const url = this.url('/agreement', p.token);
+    const lines = [
+      `Namaste ${p.firstName},`,
+      `${p.orgName} has sent you your service agreement (case ${p.caseNumber}). It lists the fees, admission conditions, scholarship provisions and refund policy.`,
+      'Please read it carefully. If you agree, confirm it using the button below. If anything is unclear, ask your counsellor before confirming.',
+      `This link works for ${p.days} days.`,
+    ];
+    return {
+      to,
+      subject: `Your service agreement from ${p.orgName}`,
+      text: `${lines.join('\n\n')}\n\nRead your agreement: ${url}`,
+      html: layout('Your service agreement', lines, { label: 'Read the agreement', url }),
+    };
+  }
+
   passwordReset(to: string, p: { token: string }): MailMessage {
     const url = this.url('/reset-password', p.token);
     const lines = [

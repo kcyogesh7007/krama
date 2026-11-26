@@ -1,6 +1,9 @@
+import { formatBs, isBsSupported } from '@krama/bs-date';
+import { formatPaisa } from '@krama/shared';
+
 /**
  * Display helpers. The API stores and returns UTC; everything is shown in Nepal time.
- * Bikram Sambat display arrives with the agreements/receipts work in Phase 3.
+ * Money arrives as integer paisa and is only turned into rupees here, for display.
  */
 const TZ = 'Asia/Kathmandu';
 
@@ -49,4 +52,27 @@ export function daysSince(iso: string): number {
 /** 'YYYY-MM-DD' for <input type="date">, from an ISO timestamp (date-only fields are stored at UTC midnight). */
 export function toDateInput(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 10) : '';
+}
+
+/** "2083-08-10" (Bikram Sambat), or "" outside the supported calendar range. */
+export function formatBsDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return isBsSupported(d) ? formatBs(d) : '';
+}
+
+/** 15000050 -> "NPR 1,50,000.50" */
+export function formatMoney(paisa: number | null | undefined): string {
+  return formatPaisa(paisa ?? 0, { symbol: true });
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Today in Nepal as YYYY-MM-DD (for date inputs). */
+export function todayInNepal(now: number): string {
+  return new Date(now + (5 * 60 + 45) * 60_000).toISOString().slice(0, 10);
 }

@@ -88,6 +88,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
           message: 'Resource not found',
         };
       }
+      // A database rule said no (CHECK constraint or one of our guard triggers, SQLSTATE 23514).
+      // The services check these rules first, so reaching this means a race or a bug, but the
+      // client still gets a clear answer. The text comes from our own triggers: no user data.
+      const cause = (
+        exception.meta as {
+          driverAdapterError?: { cause?: { originalCode?: string; message?: string } };
+        }
+      )?.driverAdapterError?.cause;
+      if (cause?.originalCode === '23514') {
+        return {
+          statusCode: HttpStatus.CONFLICT,
+          code: 'INTEGRITY_RULE',
+          message: cause.message ?? 'This change is not allowed',
+        };
+      }
     }
 
     return {

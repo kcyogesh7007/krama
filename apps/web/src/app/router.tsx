@@ -4,15 +4,20 @@ import { AcceptInvitePage } from '../features/auth/accept-invite-page';
 import { ForgotPasswordPage, ResetPasswordPage } from '../features/auth/password-pages';
 import { LoginPage } from '../features/auth/login-page';
 import { SignupPage } from '../features/auth/signup-page';
+import { PublicAgreementPage } from '../features/agreements/public-agreement-page';
 import { CaseDetailPage } from '../features/cases/case-detail-page';
 import { CasesListPage } from '../features/cases/cases-list-page';
+import { DocumentsPage } from '../features/documents/documents-page';
 import { EnquiriesListPage } from '../features/enquiries/enquiries-list-page';
 import { EnquiryDetailPage } from '../features/enquiries/enquiry-detail-page';
 import { PublicFormPage } from '../features/enquiries/public-form-page';
+import { PaymentsPage } from '../features/payments/payments-page';
 import { ComingSoon, NotFound } from '../features/placeholder/placeholder-pages';
 import { StudentDetailPage } from '../features/students/student-detail-page';
 import { StudentsListPage } from '../features/students/students-list-page';
+import { AgreementTemplatesSettings } from '../features/settings/agreement-templates-settings';
 import { BranchesSettings } from '../features/settings/branches-settings';
+import { ChecklistsSettings } from '../features/settings/checklists-settings';
 import { OrganizationSettings } from '../features/settings/organization-settings';
 import { SettingsLayout } from '../features/settings/settings-layout';
 import { TeamSettings } from '../features/settings/team-settings';
@@ -51,6 +56,8 @@ export const router = createBrowserRouter([
   { path: '/accept-invite', element: <AcceptInvitePage /> },
   // Public enquiry form, linkable and embeddable on consultancy websites.
   { path: '/f/:slug', element: <PublicFormPage /> },
+  // The student's agreement link from the email (?token=...).
+  { path: '/agreement', element: <PublicAgreementPage /> },
   {
     element: <RequireAuth />,
     children: [
@@ -64,8 +71,8 @@ export const router = createBrowserRouter([
           { path: '/enquiries/:id', element: <EnquiryDetailPage /> },
           { path: '/students', element: <StudentsListPage /> },
           { path: '/students/:id', element: <StudentDetailPage /> },
-          { path: '/payments', element: <ComingSoon section="nav.payments" phase={3} /> },
-          { path: '/documents', element: <ComingSoon section="nav.documents" phase={3} /> },
+          { path: '/payments', element: <PaymentsPage /> },
+          { path: '/documents', element: <DocumentsPage /> },
           { path: '/reports', element: <ComingSoon section="nav.reports" phase={5} /> },
           { path: '/complaints', element: <ComingSoon section="nav.complaints" phase={5} /> },
           {
@@ -76,6 +83,8 @@ export const router = createBrowserRouter([
               { path: 'organization', element: <OrganizationSettings /> },
               { path: 'branches', element: <BranchesSettings /> },
               { path: 'team', element: <TeamSettings /> },
+              { path: 'agreements', element: <AgreementTemplatesSettings /> },
+              { path: 'checklists', element: <ChecklistsSettings /> },
             ],
           },
           { path: '*', element: <NotFound /> },

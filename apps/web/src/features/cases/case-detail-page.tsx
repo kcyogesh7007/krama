@@ -6,7 +6,7 @@ import {
   type TransitionOption,
 } from '@krama/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ChevronDown, FileSignature } from 'lucide-react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
@@ -14,12 +14,16 @@ import { StageBadge } from '../../components/stage/stage-badge';
 import { StageStepper } from '../../components/stage/stage-stepper';
 import { Button } from '../../components/ui/button';
 import { Field, FormError } from '../../components/ui/field';
-import { Badge, Card, CardHeader, Modal } from '../../components/ui/layout';
+import { Card, CardHeader, Modal } from '../../components/ui/layout';
 import { ErrorState, LoadingState } from '../../components/ui/states';
 import { ApiError, api } from '../../lib/api';
+import { useCan } from '../../lib/auth';
 import { daysSince, formatDate, formatDateTime, formatIntake } from '../../lib/format';
 import { queryKeys } from '../../lib/queries';
 import type { CaseDetail } from '../../lib/types';
+import { AgreementCard } from '../agreements/agreement-card';
+import { DocumentsCard } from '../documents/documents-card';
+import { FinanceCard } from '../payments/finance-card';
 
 export function CaseDetailPage() {
   const { t } = useTranslation();
@@ -29,6 +33,7 @@ export function CaseDetailPage() {
     queryFn: () => api<CaseDetail>(`/cases/${id}`),
   });
   const [moving, setMoving] = useState<TransitionOption | null>(null);
+  const canSeeMoney = useCan('payment.read');
 
   if (kase.isPending) return <LoadingState />;
   if (kase.isError) {
@@ -107,6 +112,8 @@ export function CaseDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <DocumentsCard kase={c} />
+          {canSeeMoney && <FinanceCard caseId={c.id} />}
           <HistoryCard events={c.stageEvents} />
         </div>
         <div className="space-y-6">
@@ -305,36 +312,6 @@ function HistoryCard({ events }: { events: CaseDetail['stageEvents'] }) {
           </li>
         ))}
       </ol>
-    </Card>
-  );
-}
-
-function AgreementCard({ kase }: { kase: CaseDetail }) {
-  const { t } = useTranslation();
-  const latest = kase.agreements[0];
-  const tone = (s: string) =>
-    s === 'ACKNOWLEDGED' ? 'success' : s === 'VOID' ? 'neutral' : 'warning';
-  return (
-    <Card>
-      <CardHeader title={t('cases.agreement')} />
-      <div className="space-y-3 p-5 text-sm">
-        {latest ? (
-          kase.agreements.map((a) => (
-            <div key={a.id} className="flex items-center justify-between gap-2">
-              <span className="text-ink">
-                {t('cases.agreementVersion', { version: a.version })}
-              </span>
-              <Badge tone={tone(a.status)}>{t(`agreementStatus.${a.status}`)}</Badge>
-            </div>
-          ))
-        ) : (
-          <div className="flex gap-3">
-            <FileSignature className="size-5 shrink-0 text-warning" aria-hidden="true" />
-            <p className="text-muted">{t('cases.agreementNone')}</p>
-          </div>
-        )}
-        <p className="text-xs text-subtle">{t('cases.agreementComing')}</p>
-      </div>
     </Card>
   );
 }

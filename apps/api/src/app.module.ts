@@ -9,9 +9,11 @@ import { type Env, validateEnv } from './config/env';
 import { loggerOptions } from './config/logger';
 import { MailModule } from './infra/mail/mail.module';
 import { PrismaModule } from './infra/prisma/prisma.module';
+import { StorageModule } from './infra/storage/storage.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BranchesController } from './modules/branches/branches.controller';
+import { ComplianceModule } from './modules/compliance.module';
 import { HealthController } from './modules/health/health.controller';
 import { OrganizationsController } from './modules/organizations/organizations.controller';
 import { PipelineModule } from './modules/pipeline.module';
@@ -34,10 +36,12 @@ import { UsersModule } from './modules/users/users.module';
     }),
     PrismaModule,
     MailModule,
+    StorageModule,
     AuditModule,
     AuthModule,
     UsersModule,
     PipelineModule,
+    ComplianceModule,
   ],
   controllers: [HealthController, OrganizationsController, BranchesController],
   providers: [

@@ -7,6 +7,8 @@ const TABS = [
   { to: 'organization', key: 'settings.organization' },
   { to: 'branches', key: 'settings.branches' },
   { to: 'team', key: 'settings.team' },
+  { to: 'agreements', key: 'settings.agreements' },
+  { to: 'checklists', key: 'settings.checklists' },
 ] as const;
 
 export function SettingsLayout() {

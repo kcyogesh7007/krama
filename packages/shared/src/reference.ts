@@ -75,6 +75,82 @@ export const TEST_TYPES = [
   'OTHER',
 ] as const;
 
+// ───────────── Money ─────────────
+
+/** Cash is deliberately absent: July 2026 rules require bank or wallet payments only. */
+export const PAYMENT_METHODS = [
+  'BANK_TRANSFER',
+  'ESEWA',
+  'KHALTI',
+  'FONEPAY',
+  'CONNECTIPS',
+  'CARD',
+] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const REFUND_STATUSES = ['REQUESTED', 'APPROVED', 'PAID', 'REJECTED'] as const;
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+
+// ───────────── Documents ─────────────
+
+export const DOCUMENT_STATUSES = ['PENDING', 'UPLOADED', 'VERIFIED', 'REJECTED'] as const;
+export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
+
+/** Common document types. Checklists may also use their own UPPER_SNAKE keys. */
+export const DOCUMENT_TYPES = {
+  PASSPORT: 'Passport',
+  CITIZENSHIP: 'Citizenship certificate',
+  PHOTO: 'Passport-size photo',
+  SEE_CERTIFICATE: 'SEE/SLC certificate and marksheet',
+  PLUS_TWO_TRANSCRIPT: '+2 transcript and certificate',
+  BACHELOR_TRANSCRIPT: "Bachelor's transcript and certificate",
+  CHARACTER_CERTIFICATE: 'Character certificate',
+  ENGLISH_TEST: 'English test result (IELTS/PTE/TOEFL)',
+  JAPANESE_TEST: 'Japanese test result (JLPT/NAT)',
+  KOREAN_TEST: 'Korean test result (TOPIK)',
+  CV: 'CV',
+  SOP: 'Statement of purpose',
+  RECOMMENDATION_LETTER: 'Recommendation letter',
+  WORK_EXPERIENCE: 'Work experience letter',
+  BANK_BALANCE_CERTIFICATE: 'Bank balance certificate',
+  BANK_STATEMENT: 'Bank statement',
+  SPONSOR_INCOME: 'Sponsor income source documents',
+  RELATIONSHIP_CERTIFICATE: 'Relationship verification certificate',
+  TAX_CLEARANCE: 'Tax clearance certificate',
+  PROPERTY_VALUATION: 'Property valuation',
+  OFFER_LETTER: 'Offer letter',
+  COE: 'Confirmation of enrolment (CoE)',
+  GTE_STATEMENT: 'Genuine student statement',
+  MEDICAL: 'Medical examination',
+  POLICE_REPORT: 'Police clearance report',
+  NOC: 'No objection certificate (MoEST)',
+  VISA_GRANT: 'Visa grant',
+  SIGNED_AGREEMENT: 'Signed service agreement',
+  OTHER: 'Other',
+} as const;
+export type KnownDocumentType = keyof typeof DOCUMENT_TYPES;
+
+export function documentTypeLabel(type: string): string {
+  return (DOCUMENT_TYPES as Record<string, string>)[type] ?? type;
+}
+
+/** What may be uploaded. Checked when signing the upload URL and again after upload (HEAD). */
+export const UPLOAD_CONTENT_TYPES = {
+  'application/pdf': '.pdf',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+} as const;
+export type UploadContentType = keyof typeof UPLOAD_CONTENT_TYPES;
+export const UPLOAD_CONTENT_TYPE_LIST = Object.keys(UPLOAD_CONTENT_TYPES) as [
+  UploadContentType,
+  ...UploadContentType[],
+];
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+/** Presigned URLs never live longer than this (security rule: under 10 minutes). */
+export const PRESIGNED_URL_MAX_SECONDS = 600;
+
 /**
  * Normalises Nepali phone numbers to E.164 so "984-1234567", "9841234567" and
  * "+977 9841234567" are recognised as the same student.

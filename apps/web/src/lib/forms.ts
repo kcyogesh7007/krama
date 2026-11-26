@@ -18,6 +18,19 @@ export function applyServerErrors<T extends FieldValues>(
   return details.length ? null : error.message;
 }
 
+/**
+ * Message for a failed mutation: a translated `errors.<CODE>` key if we have one, otherwise the
+ * API's own (already human-readable) message.
+ */
+export function errorMessage(
+  error: unknown,
+  t: (key: string, opts: { defaultValue: string }) => string,
+): string | null {
+  if (!error) return null;
+  if (error instanceof ApiError) return t(`errors.${error.code}`, { defaultValue: error.message });
+  return t('common.errorBody', { defaultValue: 'Something went wrong. Please try again.' });
+}
+
 export function cn(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ');
 }

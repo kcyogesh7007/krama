@@ -6,9 +6,11 @@ Student operations for study-abroad consultancies in Nepal, from first enquiry t
 built around the July 2026 consultancy rules: written agreements before service,
 bank/wallet-only payments, student data reporting and a complaints register.
 
-> Status: **Phases 1–2 complete.** Auth, organisations, branches, staff, tenant isolation,
+> Status: **Phases 1–3 complete.** Auth, organisations, branches, staff, tenant isolation,
 > permissions and audit log; enquiries (with a public website form), students, cases and the stage
-> stepper with the agreement gate. Agreements, payments and documents are next.
+> stepper with the agreement gate; agreement templates, PDF agreements and student
+> acknowledgement; payments ledger with receipts and refunds; document checklists and uploads.
+> The student portal and reminders are next.
 > See [CLAUDE.md](CLAUDE.md#plan-status).
 
 ## Quick start (about 15 minutes, mostly `pnpm install`)
@@ -58,20 +60,28 @@ printed in the API terminal in development, so you can click their links.
 
 ## Environment variables (`apps/api/.env`)
 
-| Variable                 | Required      | Default                        | Notes                                                    |
-| ------------------------ | ------------- | ------------------------------ | -------------------------------------------------------- |
-| `DATABASE_URL`           | yes           |                                | Postgres connection string                               |
-| `JWT_ACCESS_SECRET`      | yes           |                                | At least 32 random characters                            |
-| `JWT_ACCESS_TTL_SECONDS` |               | `900`                          | Access token lifetime                                    |
-| `REFRESH_TOKEN_TTL_DAYS` |               | `30`                           | Refresh cookie lifetime                                  |
-| `COOKIE_SECURE`          |               | `true` in production           | Must be true over HTTPS                                  |
-| `CORS_ORIGINS`           |               | `http://localhost:5180`        | Comma-separated                                          |
-| `WEB_APP_URL`            |               | `http://localhost:5180`        | Used in email links                                      |
-| `MAIL_DRIVER`            |               | `console`                      | `console` (dev), `resend` (production), `memory` (tests) |
-| `MAIL_FROM`              |               | `Krama <no-reply@krama.local>` |                                                          |
-| `RESEND_API_KEY`         | with `resend` |                                |                                                          |
-| `TRUST_PROXY`            |               | `0`                            | Set `1` behind Railway/Render/Fly                        |
-| `LOG_LEVEL`              |               | `info`                         |                                                          |
+| Variable                 | Required      | Default                        | Notes                                                                             |
+| ------------------------ | ------------- | ------------------------------ | --------------------------------------------------------------------------------- |
+| `DATABASE_URL`           | yes           |                                | Postgres connection string                                                        |
+| `JWT_ACCESS_SECRET`      | yes           |                                | At least 32 random characters                                                     |
+| `JWT_ACCESS_TTL_SECONDS` |               | `900`                          | Access token lifetime                                                             |
+| `REFRESH_TOKEN_TTL_DAYS` |               | `30`                           | Refresh cookie lifetime                                                           |
+| `COOKIE_SECURE`          |               | `true` in production           | Must be true over HTTPS                                                           |
+| `CORS_ORIGINS`           |               | `http://localhost:5180`        | Comma-separated                                                                   |
+| `WEB_APP_URL`            |               | `http://localhost:5180`        | Used in email links                                                               |
+| `MAIL_DRIVER`            |               | `console`                      | `console` (dev), `resend` (production), `memory` (tests)                          |
+| `MAIL_FROM`              |               | `Krama <no-reply@krama.local>` |                                                                                   |
+| `RESEND_API_KEY`         | with `resend` |                                |                                                                                   |
+| `STORAGE_DRIVER`         |               | `s3`                           | `s3` (SeaweedFS locally, R2 in production), `memory` (tests)                      |
+| `S3_ENDPOINT`            |               |                                | `http://localhost:9000` locally; R2: `https://<account>.r2.cloudflarestorage.com` |
+| `S3_REGION`              |               | `us-east-1`                    | `auto` for R2                                                                     |
+| `S3_BUCKET`              |               | `krama`                        |                                                                                   |
+| `S3_ACCESS_KEY_ID`       | with `s3`     |                                | Local: see `infra/seaweedfs/s3.json`                                              |
+| `S3_SECRET_ACCESS_KEY`   | with `s3`     |                                |                                                                                   |
+| `S3_FORCE_PATH_STYLE`    |               | `true`                         |                                                                                   |
+| `S3_CREATE_BUCKET`       |               | `false`                        | `true` locally to create the bucket on startup                                    |
+| `TRUST_PROXY`            |               | `0`                            | Set `1` behind Railway/Render/Fly                                                 |
+| `LOG_LEVEL`              |               | `info`                         |                                                                                   |
 
 The API refuses to start if any of these are invalid and lists which ones (never their values).
 
@@ -91,7 +101,9 @@ flowchart LR
   W -- "/api (same-site)<br/>Bearer access token<br/>httpOnly refresh cookie" --> MW
   P --> DB[(Postgres 16)]
   S --> M[Mail adapter<br/>console · Resend]
-  S -. Phase 3 .-> S3[(S3 / R2<br/>presigned URLs)]
+  S --> PDF[PDF<br/>pdfmake]
+  S --> S3[(S3 / R2)]
+  W -- "presigned PUT/GET<br/>(max 10 min)" --> S3
   S -. Phase 4 .-> R[(Redis<br/>BullMQ)]
 ```
 
@@ -112,4 +124,6 @@ More detail and conventions: [CLAUDE.md](CLAUDE.md).
 - **API → Railway or Render.** Run `pnpm --filter @krama/api db:deploy` before starting.
   Set `NODE_ENV=production`, `TRUST_PROXY=1`, `MAIL_DRIVER=resend`. A Dockerfile is added in Phase 6.
 - **Database → Neon** (or any managed Postgres 16).
-- **Files → Cloudflare R2** (Phase 3).
+- **Files → Cloudflare R2.** Create the bucket and an API token, set the `S3_*` variables, and
+  add a CORS rule allowing `PUT` and `GET` from the web app's origin with the `Content-Type`
+  header (browsers upload straight to R2).

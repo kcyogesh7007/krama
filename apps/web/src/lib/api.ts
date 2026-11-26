@@ -67,6 +67,8 @@ interface RequestOptions {
   /** Skip the automatic refresh-and-retry (used by auth endpoints themselves). */
   noRetry?: boolean;
   signal?: AbortSignal;
+  /** Extra headers, e.g. Idempotency-Key for payments. */
+  headers?: Record<string, string>;
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -78,6 +80,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       headers: {
         ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...options.headers,
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });

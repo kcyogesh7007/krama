@@ -25,6 +25,15 @@ export const queryKeys = {
   enquiry: (id: string) => ['enquiries', id] as const,
   students: ['students'] as const,
   student: (id: string) => ['students', id] as const,
+  agreementTemplates: ['agreement-templates'] as const,
+  agreement: (id: string) => ['agreements', id] as const,
+  /** Under the case key, so refreshing a case refreshes its money and documents too. */
+  finance: (caseId: string) => ['cases', caseId, 'finance'] as const,
+  caseDocuments: (caseId: string) => ['cases', caseId, 'documents'] as const,
+  payments: ['payments'] as const,
+  refunds: ['refunds'] as const,
+  documents: ['documents'] as const,
+  checklists: ['checklist-templates'] as const,
 };
 
 export function useBranches() {

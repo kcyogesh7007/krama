@@ -246,7 +246,7 @@ describe('Pipeline: enquiries, students, cases (e2e)', () => {
         }),
       );
 
-      await acknowledgeAgreement(t, orgId(), caseId);
+      await acknowledgeAgreement(t, org, caseId);
       for (const stage of [
         'APPLICATION',
         'OFFER',
@@ -277,13 +277,14 @@ describe('Pipeline: enquiries, students, cases (e2e)', () => {
     it('blocks moving forward again after the agreement is voided', async () => {
       const { caseId } = await createCase(t, org);
       await transition(t, org.token, caseId, 'AGREEMENT').expect(200);
-      const agreement = await acknowledgeAgreement(t, orgId(), caseId);
+      const agreement = await acknowledgeAgreement(t, org, caseId);
       await transition(t, org.token, caseId, 'APPLICATION').expect(200);
 
-      await t.prisma.unscoped.agreement.update({
-        where: { id: agreement.id },
-        data: { status: 'VOID', voidedAt: new Date(), voidReason: 'Fees renegotiated' },
-      });
+      await t.http
+        .post(`${API}/agreements/${agreement.id}/void`)
+        .set(auth(org.token))
+        .send({ reason: 'Fees renegotiated' })
+        .expect(200);
       const res = await transition(t, org.token, caseId, 'OFFER').expect(409);
       expect(res.body.code).toBe('AGREEMENT_NOT_ACKNOWLEDGED');
     });
@@ -405,7 +406,7 @@ describe('Pipeline: enquiries, students, cases (e2e)', () => {
   describe('database safety nets', () => {
     it('refuses to edit an acknowledged agreement, but allows voiding it', async () => {
       const { caseId } = await createCase(t, org);
-      const agreement = await acknowledgeAgreement(t, orgId(), caseId);
+      const agreement = await acknowledgeAgreement(t, org, caseId);
       await expect(
         t.prisma.unscoped.agreement.update({
           where: { id: agreement.id },
@@ -420,8 +421,26 @@ describe('Pipeline: enquiries, students, cases (e2e)', () => {
 
     it('allows only one live agreement per case', async () => {
       const { caseId } = await createCase(t, org);
-      await acknowledgeAgreement(t, orgId(), caseId);
-      await expect(acknowledgeAgreement(t, orgId(), caseId)).rejects.toThrow();
+      const agreement = await acknowledgeAgreement(t, org, caseId);
+      const first = await t.prisma.unscoped.agreement.findUniqueOrThrow({
+        where: { id: agreement.id },
+      });
+      // Straight to the database, bypassing the service's own check.
+      await expect(
+        t.prisma.unscoped.agreement.create({
+          data: {
+            organizationId: first.organizationId,
+            caseId,
+            templateId: first.templateId,
+            version: 2,
+            totalFeePaisa: 0,
+            refundPolicy: 'x',
+            admissionConditions: 'x',
+            scholarshipTerms: 'x',
+            orgSnapshot: {},
+          },
+        }),
+      ).rejects.toThrow();
     });
 
     it('keeps stage history append-only', async () => {

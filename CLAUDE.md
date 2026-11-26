@@ -21,14 +21,17 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
 ## Layout
 
 - `apps/api`: NestJS 12 modular monolith, Prisma 7, Postgres 16.
-  - `src/infra/`: Prisma (tenant extension), request context, mail.
+  - `src/infra/`: Prisma (tenant extension), request context, mail, storage (S3 presigning),
+    PDF (pdfmake), idempotency.
   - `src/common/`: guards, decorators, error filter, validation pipe.
   - `src/modules/<domain>/`: one folder per domain (auth, users, branches...).
   - `src/generated/prisma/`: generated client (git-ignored; created by `postinstall`).
 - `apps/web`: React 19 + Vite 8 + Tailwind 4 + TanStack Query + React Router 8.
   - `src/features/<domain>/`: pages and components per domain.
   - `src/components/ui/`: shared primitives (Button, Field, Modal, Empty/Loading/Error states).
-- `packages/shared`: zod schemas, roles, permission matrix, shared types. Used by both apps.
+- `packages/shared`: zod schemas, roles, permission matrix, money helpers, agreement text,
+  starter templates/checklists. Used by both apps.
+- `packages/bs-date`: Bikram Sambat conversion and fiscal year. Zero dependencies, publishable.
 
 ## Non-negotiable rules
 
@@ -46,7 +49,14 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
 2. **Branch scoping** is explicit: spread `branchScope()` into `where` for branch-level roles.
 3. **RBAC:** `@RequirePermissions('x.y')` on every non-public route. The matrix lives in
    `packages/shared/src/permissions.ts` and the web app reads it too (`useCan`).
-4. **Money** is integer paisa (`Int`). Never floats. Format only in the UI.
+4. **Money** is integer paisa (`Int`). Never floats. Format only in the UI and PDFs
+   (`formatPaisa`), parse input with `parseRupeesToPaisa` (string maths, no `* 100`).
+   - Payment and refund creation go through `IdempotencyService.run()` and need an
+     `Idempotency-Key` header. The web app makes one UUID per opened form.
+   - No cash: every payment and refund payout has a bank/wallet reference.
+   - Payments are never edited or deleted (DB trigger); mistakes are voided by the owner.
+   - Concurrent money checks are serialised by taking the `Sequence` row first
+     (`nextSequence` locks it until commit). Keep that order when adding checks.
 5. **Audit:** mutations through `prisma.db` are audited automatically (before/after diff,
    secrets redacted). Use `AuditService.record()` for non-data events (login, export).
    Use `prisma.transaction()` so the audit row rolls back with the change.
@@ -63,8 +73,15 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
     live in `packages/shared/src/stages.ts`. The table at the top of `stages.spec.ts` is the
     specification: change it first. **The agreement gate:** no stage after AGREEMENT (or
     CLOSED_WON) without an ACKNOWLEDGED agreement, by any route, including backward moves and reopening.
-13. **Acknowledged agreements are immutable.** A Postgres trigger enforces this; the only allowed
-    change is voiding. Stage history (`case_stage_events`) is append-only, also by trigger.
+13. **Agreements freeze when sent.** DRAFT is editable; SENT can only be acknowledged or voided;
+    ACKNOWLEDGED only voided; VOID is final. Postgres triggers enforce all of it, and the PDF's
+    SHA-256 is stored at sending. To change anything, void and create the next version.
+    Stage history (`case_stage_events`) is append-only, also by trigger.
+14. **Files never pass through the API.** Uploads: presigned PUT (key chosen by the server, type
+    and length signed) then `confirm`, which HEADs the object. Downloads: presigned GET.
+    `StorageService` refuses any key outside `org/{currentOrg}/` and caps URLs at 10 minutes.
+15. **Tokens in request bodies, not URLs** for public links (agreement acknowledgement, invites),
+    so they never land in access logs.
 
 ## Gotchas learned the hard way
 
@@ -88,6 +105,16 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
   Edit source files with the editor tools, not `sed`/`node -e`.
 - Hand-written SQL (partial unique index, triggers, CHECKs) lives at the bottom of the
   `pipeline_and_agreements` migration. Prisma doesn't know about it, so don't "fix" drift by dropping it.
+- SeaweedFS grows volumes 7 at a time; `-volume.max` below that means every upload fails with
+  "No writable volumes" (500 InternalError from S3). docker-compose uses 16.
+- pdfmake checks font names against its local-file policy: the policy allows exactly the four
+  built-in Helvetica names and nothing else. Don't loosen it (documents contain user text).
+- The AWS SDK adds CRC32 checksums by default; `requestChecksumCalculation: 'WHEN_REQUIRED'` keeps
+  presigned browser PUTs and R2/SeaweedFS working.
+- A DB trigger/CHECK violation surfaces as Prisma P2039 with
+  `meta.driverAdapterError.cause.originalCode === '23514'`; the filter maps it to 409 INTEGRITY_RULE.
+- e2e tests use `STORAGE_DRIVER=memory` (`t.storage.simulateUpload` stands in for the browser PUT).
+  The real S3 signer is covered by `storage.service.spec.ts` (offline).
 - Known noise: pg 8.23 prints a `client.query() when the client is already executing` deprecation
   warning from inside Prisma's adapter. It's harmless until pg 9.
 
@@ -107,12 +134,18 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
 | 2026-11-26 | Counsellors see their whole branch but edit only their own cases  | Approved default for open question 3                                           |
 | 2026-11-26 | Case numbers `C-00001` per organisation (Sequence table)          | Gapless, transactional; receipts will reuse the same mechanism                 |
 | 2026-11-26 | Honeypot submissions get a fake 201                               | A 400 would teach bots which field to leave empty                              |
+| 2026-11-26 | pdfmake with built-in Helvetica, English documents                | Pure JS, no font files or Chromium; Devanagari needs Puppeteer later           |
+| 2026-11-26 | Student acknowledges via emailed single-use link (14 days)        | Phase 4 portal reuses `acknowledgeAsStudent`; typed name + IP/UA as evidence   |
+| 2026-11-26 | Payments need an ACKNOWLEDGED agreement and can't exceed its fees | Fees may only be taken under a written agreement                               |
+| 2026-11-26 | Refund approval needs a second person (owner exempt)              | Separation of duties; small offices are often owner-run                        |
+| 2026-11-26 | Sending an agreement needs the MoEST registration number          | The rules require agreements to state the agency's registration details        |
+| 2026-11-26 | BS calendar table covers 2070-2085 only                           | Month lengths must come from the official calendar; a test warns a year ahead  |
 
 ## Plan status
 
 - [x] Phase 1: Foundations
 - [x] Phase 2: Enquiries, students, cases, state machine + agreement gate, stage stepper
-- [ ] Phase 3: Agreements + PDF, payments/receipts/refunds (idempotency), documents (presigned)
+- [x] Phase 3: Agreements + PDF, payments/receipts/refunds (idempotency), documents (presigned)
 - [ ] Phase 4: Student portal (magic link), BullMQ reminders + digest
 - [ ] Phase 5: Dashboard, CSV/XLSX exports, complaints, audit viewer
 - [ ] Phase 6: Playwright, rate-limit tests, seed, Dockerfile, deploy docs

@@ -12,6 +12,7 @@ Object.assign(process.env, {
   DATABASE_URL: readFileSync(E2E_DB_URL_FILE, 'utf8'),
   JWT_ACCESS_SECRET: 'e2e-secret-that-is-long-enough-for-validation-0123456789',
   MAIL_DRIVER: 'memory',
+  STORAGE_DRIVER: 'memory',
   CORS_ORIGINS: 'http://localhost:5180',
   WEB_APP_URL: 'http://localhost:5180',
 });

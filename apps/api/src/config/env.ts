@@ -38,6 +38,19 @@ export const envSchema = z
     MAIL_DRIVER: z.enum(['console', 'resend', 'memory']).default('console'),
     MAIL_FROM: z.string().default('Krama <no-reply@krama.local>'),
     RESEND_API_KEY: z.string().optional(),
+
+    /** `s3` for SeaweedFS locally and Cloudflare R2/S3 in production; `memory` in tests. */
+    STORAGE_DRIVER: z.enum(['s3', 'memory']).default('s3'),
+    /** Leave empty for AWS. Local: http://localhost:9000. R2: https://<account>.r2.cloudflarestorage.com */
+    S3_ENDPOINT: z.url().optional(),
+    S3_REGION: z.string().default('us-east-1'),
+    S3_BUCKET: z.string().min(3).default('krama'),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    /** SeaweedFS and MinIO need path-style URLs (http://host/bucket/key). R2 accepts both. */
+    S3_FORCE_PATH_STYLE: z.stringbool().default(true),
+    /** Create the bucket on startup if missing. Development convenience only. */
+    S3_CREATE_BUCKET: z.stringbool().default(false),
   })
   .superRefine((env, ctx) => {
     if (env.MAIL_DRIVER === 'resend' && !env.RESEND_API_KEY) {
@@ -49,6 +62,16 @@ export const envSchema = z
     }
     if (env.NODE_ENV === 'production' && env.MAIL_DRIVER !== 'resend') {
       ctx.addIssue({ code: 'custom', path: ['MAIL_DRIVER'], message: 'Use resend in production' });
+    }
+    if (env.STORAGE_DRIVER === 's3') {
+      for (const key of ['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) {
+        if (!env[key]) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'Required when STORAGE_DRIVER=s3' });
+        }
+      }
+    }
+    if (env.NODE_ENV === 'production' && env.STORAGE_DRIVER !== 's3') {
+      ctx.addIssue({ code: 'custom', path: ['STORAGE_DRIVER'], message: 'Use s3 in production' });
     }
   })
   .transform((env) => ({

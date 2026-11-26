@@ -150,7 +150,15 @@ export class CasesService {
         },
         agreements: {
           orderBy: { version: 'desc' },
-          select: { id: true, version: true, status: true, sentAt: true, acknowledgedAt: true },
+          select: {
+            id: true,
+            version: true,
+            status: true,
+            totalFeePaisa: true,
+            sentAt: true,
+            acknowledgedAt: true,
+            voidedAt: true,
+          },
         },
       },
     });

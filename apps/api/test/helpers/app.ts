@@ -6,11 +6,13 @@ import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/configure-app';
 import { MailService, type MemoryMailService } from '../../src/infra/mail/mail.service';
 import { PrismaService } from '../../src/infra/prisma/prisma.service';
+import { type MemoryStorageService, StorageService } from '../../src/infra/storage/storage.service';
 
 export interface TestApp {
   app: INestApplication;
   http: ReturnType<typeof request>;
   mail: MemoryMailService;
+  storage: MemoryStorageService;
   prisma: PrismaService;
   close: () => Promise<void>;
 }
@@ -27,6 +29,7 @@ export async function createTestApp(): Promise<TestApp> {
     app,
     http: request(app.getHttpServer()),
     mail: app.get(MailService) as MemoryMailService,
+    storage: app.get(StorageService) as MemoryStorageService,
     prisma: app.get(PrismaService),
     close: () => app.close(),
   };
@@ -103,3 +106,23 @@ export function tokenFromMail(t: TestApp, to: string): string {
 }
 
 export const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** Invites a staff member with `role` and accepts the invitation. */
+export async function inviteStaff(
+  t: TestApp,
+  org: SignedUpOrg,
+  role: 'BRANCH_MANAGER' | 'COUNSELLOR' | 'DOC_OFFICER' | 'ACCOUNTANT',
+  branchId: string | undefined = role === 'ACCOUNTANT' ? undefined : org.branchId,
+): Promise<{ token: string; userId: string }> {
+  const email = `${uniq(role.toLowerCase())}@example.test`;
+  await t.http
+    .post('/api/v1/invites')
+    .set(auth(org.token))
+    .send({ email, role, branchId })
+    .expect(201);
+  const res = await t.http
+    .post('/api/v1/auth/accept-invite')
+    .send({ token: tokenFromMail(t, email), name: `Test ${role}`, password: 'staff password 123' })
+    .expect(201);
+  return { token: res.body.accessToken, userId: res.body.user.id };
+}

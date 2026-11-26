@@ -40,6 +40,9 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'ChecklistTemplateItem',
   'DocumentRequirement',
   'Document',
+  'PortalToken',
+  'PortalSession',
+  'Notification',
 ]);
 
 /**
@@ -52,6 +55,10 @@ const UNAUDITED_MODELS: ReadonlySet<string> = new Set([
   'Sequence',
   'CaseStageEvent',
   'IdempotencyKey',
+  // Portal sign-in rows (sign-ins are audited as events instead) and notifications (derived data).
+  'PortalToken',
+  'PortalSession',
+  'Notification',
 ]);
 
 /** Models without tenant data (auth tokens). Passed through untouched and not audited. */

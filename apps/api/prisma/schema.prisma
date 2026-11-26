@@ -81,6 +81,9 @@ model Organization {
   checklistItems     ChecklistTemplateItem[]
   docRequirements    DocumentRequirement[]
   documents          Document[]
+  portalTokens       PortalToken[]
+  portalSessions     PortalSession[]
+  notifications      Notification[]
 
   @@map("organizations")
 }
@@ -143,6 +146,7 @@ model User {
   refundsApproved     Refund[]             @relation("RefundApprovedBy")
   documentsUploaded   Document[]           @relation("DocumentUploadedByUser")
   documentsVerified   Document[]           @relation("DocumentVerifiedBy")
+  notifications       Notification[]
 
   @@index([organizationId, role])
   @@map("users")
@@ -298,12 +302,14 @@ model Student {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization           Organization @relation(fields: [organizationId], references: [id])
-  branch                 Branch       @relation(fields: [branchId], references: [id])
+  organization           Organization    @relation(fields: [organizationId], references: [id])
+  branch                 Branch          @relation(fields: [branchId], references: [id])
   cases                  Case[]
   enquiries              Enquiry[]
   agreementsAcknowledged Agreement[]
-  documentsUploaded      Document[]   @relation("DocumentUploadedByStudent")
+  documentsUploaded      Document[]      @relation("DocumentUploadedByStudent")
+  portalTokens           PortalToken[]
+  portalSessions         PortalSession[]
 
   @@unique([organizationId, phone])
   @@unique([organizationId, email])
@@ -757,4 +763,77 @@ model Document {
   @@index([organizationId, status])
   @@index([organizationId, expiresOn])
   @@map("documents")
+}
+
+// ───────────── Student portal (Phase 4) ─────────────
+
+/// Single-use magic link (15 minutes). Found by hash before the tenant is known (unscoped).
+model PortalToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  studentId      String    @map("student_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt         DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@map("portal_tokens")
+}
+
+/// A signed-in portal browser. The raw token lives only in an httpOnly cookie.
+model PortalSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  studentId      String    @map("student_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@map("portal_sessions")
+}
+
+// ───────────── Notifications and reminders (Phase 4) ─────────────
+
+enum NotificationType {
+  FOLLOW_UP_DUE
+  DOCUMENT_EXPIRING
+  CASE_STUCK
+  AGREEMENT_ACKNOWLEDGED
+  DOCUMENT_UPLOADED
+}
+
+/// In-app notification for one staff member; also the source of the daily email digest.
+model Notification {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  type           NotificationType
+  /// Values for the UI's i18n message (names, dates). No passport numbers or similar.
+  data           Json             @default("{}")
+  entityType     String?          @map("entity_type")
+  entityId       String?          @map("entity_id")
+  /// e.g. "doc-expiring:{documentId}:{expiresOn}". One notification per user per key.
+  dedupeKey      String           @map("dedupe_key")
+  readAt         DateTime?        @map("read_at") @db.Timestamptz(3)
+  /// Set once the item was included in a daily digest email.
+  digestedAt     DateTime?        @map("digested_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([organizationId, userId, readAt])
+  @@index([organizationId, digestedAt])
+  @@map("notifications")
 }

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConditionalModule, ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
@@ -14,6 +14,9 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BranchesController } from './modules/branches/branches.controller';
 import { ComplianceModule } from './modules/compliance.module';
+import { PortalModule } from './modules/portal/portal.module';
+import { RemindersModule } from './modules/reminders/reminders.module';
+import { JobsModule } from './infra/jobs/jobs.module';
 import { HealthController } from './modules/health/health.controller';
 import { OrganizationsController } from './modules/organizations/organizations.controller';
 import { PipelineModule } from './modules/pipeline.module';
@@ -41,7 +44,11 @@ import { UsersModule } from './modules/users/users.module';
     AuthModule,
     UsersModule,
     PipelineModule,
+    RemindersModule,
     ComplianceModule,
+    PortalModule,
+    // BullMQ needs Redis; off in tests and on API replicas that shouldn't run jobs.
+    ConditionalModule.registerWhen(JobsModule, (env) => env.JOBS_ENABLED !== 'false'),
   ],
   controllers: [HealthController, OrganizationsController, BranchesController],
   providers: [

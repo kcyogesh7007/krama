@@ -20,28 +20,31 @@ export function checkFile(file: File): UploadError | null {
   return null;
 }
 
+type PresignResponse = {
+  document: CaseDocument;
+  upload: { url: string; method: 'PUT'; headers: Record<string, string> };
+};
+
 /**
- * Uploads a file to a case without it ever passing through the API:
+ * Uploads a file without it ever passing through the API:
  *  1. ask the API for a presigned PUT URL (it checks type and size),
  *  2. PUT the bytes straight to storage,
  *  3. ask the API to confirm (it checks the stored size and type).
+ * Staff and portal uploads differ only in the two API paths.
  */
-export async function uploadCaseDocument(
-  caseId: string,
+async function presignedUpload(
   file: File,
-  opts: { requirementId?: string | null; documentType: string; expiresOn?: string | null },
+  paths: { request: string; confirm: (documentId: string) => string },
+  body: Record<string, unknown>,
+  expiresOn?: string | null,
 ): Promise<CaseDocument> {
   const problem = checkFile(file);
   if (problem) throw problem;
 
-  const { document, upload } = await api<{
-    document: CaseDocument;
-    upload: { url: string; method: 'PUT'; headers: Record<string, string> };
-  }>(`/cases/${caseId}/documents/upload-url`, {
+  const { document, upload } = await api<PresignResponse>(paths.request, {
     method: 'POST',
     body: {
-      requirementId: opts.requirementId ?? null,
-      documentType: opts.documentType,
+      ...body,
       fileName: file.name,
       contentType: file.type as UploadContentType,
       sizeBytes: file.size,
@@ -55,10 +58,43 @@ export async function uploadCaseDocument(
   });
   if (!put.ok) throw new UploadError('transfer');
 
-  return api<CaseDocument>(`/documents/${document.id}/confirm`, {
+  return api<CaseDocument>(paths.confirm(document.id), {
     method: 'POST',
-    body: { expiresOn: opts.expiresOn || null },
+    body: { expiresOn: expiresOn || null },
   });
+}
+
+export function uploadCaseDocument(
+  caseId: string,
+  file: File,
+  opts: { requirementId?: string | null; documentType: string; expiresOn?: string | null },
+): Promise<CaseDocument> {
+  return presignedUpload(
+    file,
+    {
+      request: `/cases/${caseId}/documents/upload-url`,
+      confirm: (id) => `/documents/${id}/confirm`,
+    },
+    { requirementId: opts.requirementId ?? null, documentType: opts.documentType },
+    opts.expiresOn,
+  );
+}
+
+/** A student uploading a document their consultancy asked for. */
+export function uploadPortalDocument(
+  caseId: string,
+  file: File,
+  opts: { requirementId: string; expiresOn?: string | null },
+): Promise<CaseDocument> {
+  return presignedUpload(
+    file,
+    {
+      request: `/portal/cases/${caseId}/documents/upload-url`,
+      confirm: (id) => `/portal/documents/${id}/confirm`,
+    },
+    { requirementId: opts.requirementId },
+    opts.expiresOn,
+  );
 }
 
 /**

@@ -51,6 +51,13 @@ export const envSchema = z
     S3_FORCE_PATH_STYLE: z.stringbool().default(true),
     /** Create the bucket on startup if missing. Development convenience only. */
     S3_CREATE_BUCKET: z.stringbool().default(false),
+
+    /** Redis for BullMQ (reminders, daily digest). */
+    REDIS_URL: z.url().default('redis://localhost:6379'),
+    /** Run the scheduled jobs in this process. Off in tests; on in exactly one place in production. */
+    JOBS_ENABLED: z.stringbool().default(true),
+    /** How long a student stays signed in to the portal. */
+    PORTAL_SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   })
   .superRefine((env, ctx) => {
     if (env.MAIL_DRIVER === 'resend' && !env.RESEND_API_KEY) {

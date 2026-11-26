@@ -12,6 +12,14 @@ import { EnquiriesListPage } from '../features/enquiries/enquiries-list-page';
 import { EnquiryDetailPage } from '../features/enquiries/enquiry-detail-page';
 import { PublicFormPage } from '../features/enquiries/public-form-page';
 import { PaymentsPage } from '../features/payments/payments-page';
+import {
+  PortalAgreementPage,
+  PortalAuthPage,
+  PortalCasePage,
+  PortalHome,
+  PortalLayout,
+  PortalLoginPage,
+} from '../features/portal/portal-pages';
 import { ComingSoon, NotFound } from '../features/placeholder/placeholder-pages';
 import { StudentDetailPage } from '../features/students/student-detail-page';
 import { StudentsListPage } from '../features/students/students-list-page';
@@ -58,6 +66,18 @@ export const router = createBrowserRouter([
   { path: '/f/:slug', element: <PublicFormPage /> },
   // The student's agreement link from the email (?token=...).
   { path: '/agreement', element: <PublicAgreementPage /> },
+  // Student portal: its own sign-in (magic link) and layout, separate from staff auth.
+  { path: '/portal/login', element: <PortalLoginPage /> },
+  { path: '/portal/auth', element: <PortalAuthPage /> },
+  {
+    path: '/portal',
+    element: <PortalLayout />,
+    children: [
+      { index: true, element: <PortalHome /> },
+      { path: 'cases/:id', element: <PortalCasePage /> },
+      { path: 'agreements/:id', element: <PortalAgreementPage /> },
+    ],
+  },
   {
     element: <RequireAuth />,
     children: [

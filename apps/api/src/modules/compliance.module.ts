@@ -40,6 +40,6 @@ import { RefundsService } from './payments/refunds.service';
     ChecklistsService,
     DocumentsService,
   ],
-  exports: [AgreementAcknowledgementService],
+  exports: [AgreementAcknowledgementService, DocumentsService, PaymentsService],
 })
 export class ComplianceModule {}

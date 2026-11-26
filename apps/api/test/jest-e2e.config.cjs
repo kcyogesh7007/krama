@@ -14,4 +14,9 @@ module.exports = {
   globalSetup: '<rootDir>/test/helpers/global-setup.ts',
   globalTeardown: '<rootDir>/test/helpers/global-teardown.ts',
   testTimeout: 60_000,
+  // One file at a time (they share one database), each in a fresh worker process. Loading native
+  // addons (argon2) again into a second test file's VM context crashed Node on Windows
+  // (exit 0xC0000409) when everything ran in one process with --runInBand.
+  maxWorkers: 1,
+  workerIdleMemoryLimit: '1MB',
 };

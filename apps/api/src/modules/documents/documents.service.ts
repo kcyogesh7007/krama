@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   type createRequirementSchema,
+  documentTypeLabel,
   type listDocumentsQuerySchema,
   type requestUploadSchema,
   UPLOAD_CONTENT_TYPES,
@@ -17,6 +18,7 @@ import { PrismaService } from '../../infra/prisma/prisma.service';
 import type { ScopedTx } from '../../infra/prisma/tenant.extension';
 import { StorageService, storageKeys } from '../../infra/storage/storage.service';
 import { assertCanEditCase } from '../cases/case-access';
+import { NotificationsService } from '../reminders/notifications.service';
 
 type UploadData = z.output<typeof requestUploadSchema>;
 type RequirementData = z.output<typeof createRequirementSchema>;
@@ -63,6 +65,7 @@ export class DocumentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** The case's checklist with each requirement's documents, plus files not tied to one. */
@@ -171,7 +174,87 @@ export class DocumentsService {
       if (!req) throw notFound('Requirement');
       documentType = req.documentType;
     }
+    return this.createUpload(
+      caseId,
+      { ...input, documentType },
+      { uploadedByUserId: actor.userId },
+    );
+  }
 
+  /** After the browser's PUT: verify the object really is there, as declared. */
+  async confirm(actor: AuthPrincipal, id: string, expiresOn: string | null | undefined) {
+    const doc = await this.find(id);
+    assertCanEditCase(actor, doc.case);
+    return this.finishUpload(doc, expiresOn);
+  }
+
+  // ───────────── student portal uploads ─────────────
+
+  /**
+   * Students can only upload for checklist lines marked "request from student" on their own
+   * case, and not once the line is verified. Call inside the student's tenant context.
+   */
+  async requestStudentUpload(
+    studentId: string,
+    caseId: string,
+    input: Omit<UploadData, 'documentType'> & { requirementId: string },
+  ) {
+    const req = await this.prisma.db.documentRequirement.findFirst({
+      where: { id: input.requirementId, caseId, requestFromStudent: true, case: { studentId } },
+      select: { documentType: true, status: true },
+    });
+    if (!req) throw notFound('Requirement');
+    if (req.status === 'VERIFIED') {
+      throw conflict('ALREADY_VERIFIED', 'This document is already verified');
+    }
+    return this.createUpload(
+      caseId,
+      { ...input, documentType: req.documentType },
+      { uploadedByStudentId: studentId },
+    );
+  }
+
+  async confirmStudentUpload(studentId: string, id: string, expiresOn: string | null | undefined) {
+    const doc = await this.prisma.db.document.findFirst({
+      where: { id, uploadedByStudentId: studentId, case: { studentId } },
+      include: {
+        case: { select: { counsellorId: true } },
+        requirement: { select: { requiresExpiry: true } },
+      },
+    });
+    if (!doc) throw notFound('Document');
+    const done = await this.finishUpload(doc, expiresOn);
+
+    // Tell the counsellor something arrived.
+    const c = await this.prisma.db.case.findFirstOrThrow({
+      where: { id: doc.caseId },
+      select: { caseNumber: true, student: { select: { firstName: true, lastName: true } } },
+    });
+    const recipients = await this.notifications.caseRecipients(doc.caseId);
+    await this.notifications.notify(
+      recipients.map((userId) => ({
+        userId,
+        type: 'DOCUMENT_UPLOADED' as const,
+        dedupeKey: `doc-uploaded:${doc.id}`,
+        data: {
+          name: `${c.student.firstName} ${c.student.lastName}`,
+          caseNumber: c.caseNumber,
+          document: documentTypeLabel(doc.documentType),
+        },
+        entityType: 'Case' as const,
+        entityId: doc.caseId,
+      })),
+    );
+    return done;
+  }
+
+  // ───────────── shared upload steps ─────────────
+
+  private async createUpload(
+    caseId: string,
+    input: UploadData & { documentType: string },
+    uploader: { uploadedByUserId: string } | { uploadedByStudentId: string },
+  ) {
     const id = randomUUID();
     const fileKey = storageKeys.document(
       tenantId(),
@@ -185,12 +268,12 @@ export class DocumentsService {
         organizationId: tenantId(),
         caseId,
         requirementId: input.requirementId ?? null,
-        documentType,
+        documentType: input.documentType,
         fileKey,
         fileName: input.fileName,
         mimeType: input.contentType,
         sizeBytes: input.sizeBytes,
-        uploadedByUserId: actor.userId,
+        ...uploader,
       },
       select: DOCUMENT_SELECT,
     });
@@ -202,16 +285,26 @@ export class DocumentsService {
     return { document, upload };
   }
 
-  /** After the browser's PUT: verify the object really is there, as declared. */
-  async confirm(actor: AuthPrincipal, id: string, expiresOn: string | null | undefined) {
-    const doc = await this.find(id);
-    assertCanEditCase(actor, doc.case);
-    if (doc.status !== 'PENDING')
+  private async finishUpload(
+    doc: {
+      id: string;
+      status: string;
+      fileKey: string;
+      sizeBytes: number;
+      mimeType: string;
+      expiresOn: Date | null;
+      requirementId: string | null;
+      requirement: { requiresExpiry: boolean } | null;
+    },
+    expiresOn: string | null | undefined,
+  ) {
+    if (doc.status !== 'PENDING') {
       throw conflict('ALREADY_CONFIRMED', 'This upload was already confirmed');
-
+    }
     const stored = await this.storage.head(doc.fileKey);
-    if (!stored)
+    if (!stored) {
       throw conflict('UPLOAD_NOT_FOUND', 'The file has not arrived yet. Try uploading again.');
+    }
     if (
       stored.sizeBytes !== doc.sizeBytes ||
       (stored.contentType && stored.contentType !== doc.mimeType)
@@ -224,7 +317,7 @@ export class DocumentsService {
 
     await this.prisma.transaction(async (tx) => {
       await tx.document.update({
-        where: { id },
+        where: { id: doc.id },
         data: {
           status: 'UPLOADED',
           uploadedAt: new Date(),
@@ -233,7 +326,10 @@ export class DocumentsService {
       });
       await this.syncRequirement(tx, doc.requirementId);
     });
-    return this.prisma.db.document.findFirstOrThrow({ where: { id }, select: DOCUMENT_SELECT });
+    return this.prisma.db.document.findFirstOrThrow({
+      where: { id: doc.id },
+      select: DOCUMENT_SELECT,
+    });
   }
 
   async verify(actor: AuthPrincipal, id: string, expiresOn: string | null | undefined) {

@@ -63,6 +63,35 @@ export class MailTemplates {
     };
   }
 
+  /** Magic link for the student portal (15 minutes, single use). */
+  portalLink(to: string, p: { orgName: string; firstName: string; token: string }): MailMessage {
+    const url = this.url('/portal/auth', p.token);
+    const lines = [
+      `Namaste ${p.firstName},`,
+      `Use this link to open your student page at ${p.orgName}. You can see your progress, your agreement, the documents still needed and your receipts.`,
+      "The link works once, for 15 minutes. If you didn't ask for it, you can ignore this email.",
+    ];
+    return {
+      to,
+      subject: `Your ${p.orgName} student page`,
+      text: `${lines.join('\n\n')}\n\nOpen your page: ${url}`,
+      html: layout('Your student page', lines, { label: 'Open my page', url }),
+    };
+  }
+
+  /** The 07:00 summary of reminders for one staff member. */
+  dailyDigest(to: string, p: { name: string; orgName: string; lines: string[] }): MailMessage {
+    const appUrl = this.config.get('WEB_APP_URL', { infer: true });
+    const intro = `Good morning ${p.name}. Here is what needs your attention at ${p.orgName} today:`;
+    const list = p.lines.map((l) => `• ${l}`);
+    return {
+      to,
+      subject: `Krama: ${p.lines.length} item${p.lines.length === 1 ? '' : 's'} need your attention`,
+      text: `${intro}\n\n${list.join('\n')}\n\nOpen Krama: ${appUrl}`,
+      html: layout('Today in Krama', [intro, ...list], { label: 'Open Krama', url: appUrl }),
+    };
+  }
+
   passwordReset(to: string, p: { token: string }): MailMessage {
     const url = this.url('/reset-password', p.token);
     const lines = [

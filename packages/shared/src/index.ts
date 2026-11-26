@@ -12,3 +12,4 @@ export * from './money.js';
 export * from './agreement-text.js';
 export * from './schemas/compliance.js';
 export * from './starters.js';
+export * from './schemas/portal.js';

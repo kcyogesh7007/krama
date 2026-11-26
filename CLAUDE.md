@@ -22,7 +22,7 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
 
 - `apps/api`: NestJS 12 modular monolith, Prisma 7, Postgres 16.
   - `src/infra/`: Prisma (tenant extension), request context, mail, storage (S3 presigning),
-    PDF (pdfmake), idempotency.
+    PDF (pdfmake), idempotency, jobs (BullMQ; loaded only when `JOBS_ENABLED`).
   - `src/common/`: guards, decorators, error filter, validation pipe.
   - `src/modules/<domain>/`: one folder per domain (auth, users, branches...).
   - `src/generated/prisma/`: generated client (git-ignored; created by `postinstall`).
@@ -80,8 +80,16 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
 14. **Files never pass through the API.** Uploads: presigned PUT (key chosen by the server, type
     and length signed) then `confirm`, which HEADs the object. Downloads: presigned GET.
     `StorageService` refuses any key outside `org/{currentOrg}/` and caps URLs at 10 minutes.
-15. **Tokens in request bodies, not URLs** for public links (agreement acknowledgement, invites),
-    so they never land in access logs.
+15. **Tokens in request bodies, not URLs** for public links (agreement acknowledgement, invites,
+    portal sign-in), so they never land in access logs.
+16. **Student portal auth is separate from staff auth.** Portal controllers are `@Public()` plus
+    `@UseGuards(PortalGuard)`; the guard reads the `krama_portal` cookie (httpOnly, SameSite=Strict,
+    path `/api/v1/portal`) and sets the context to actor STUDENT. Every portal query also filters
+    by the signed-in `studentId`. Never reuse staff endpoints for students.
+17. **Jobs run per tenant.** `ReminderService` loops over organisations (the one sanctioned
+    cross-tenant loop) and does each one inside `requestContext.run({ organizationId })`, so the
+    tenant extension scopes job queries exactly like HTTP requests. Keep rules in the service and
+    the BullMQ processor thin, so tests can call the service without Redis.
 
 ## Gotchas learned the hard way
 
@@ -115,6 +123,14 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
   `meta.driverAdapterError.cause.originalCode === '23514'`; the filter maps it to 409 INTEGRITY_RULE.
 - e2e tests use `STORAGE_DRIVER=memory` (`t.storage.simulateUpload` stands in for the browser PUT).
   The real S3 signer is covered by `storage.service.spec.ts` (offline).
+- e2e test files run one at a time, each in a fresh Jest worker (`workerIdleMemoryLimit: '1MB'`).
+  With `--runInBand`, loading argon2 into a second file's VM context crashed Node on Windows
+  (0xC0000409), more often as files were added. Don't go back to `--runInBand`.
+- e2e files share one database: assert on your own organisation's rows/emails, not on totals.
+- Portal magic links are capped at 5 per student per hour (silently). Tests reset them with
+  `portalToken.deleteMany` before signing in.
+- `ConditionalModule.registerWhen(JobsModule, ...)` reads `process.env` directly; e2e sets
+  `JOBS_ENABLED=false` in `env-setup.ts`.
 - Known noise: pg 8.23 prints a `client.query() when the client is already executing` deprecation
   warning from inside Prisma's adapter. It's harmless until pg 9.
 
@@ -140,12 +156,16 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
 | 2026-11-26 | Refund approval needs a second person (owner exempt)              | Separation of duties; small offices are often owner-run                        |
 | 2026-11-26 | Sending an agreement needs the MoEST registration number          | The rules require agreements to state the agency's registration details        |
 | 2026-11-26 | BS calendar table covers 2070-2085 only                           | Month lengths must come from the official calendar; a test warns a year ahead  |
+| 2026-11-26 | Portal: magic link (15 min) -> DB-backed cookie session (30 days) | No passwords for students; revocable; SameSite=Strict blocks CSRF              |
+| 2026-11-26 | One portal session per organisation, even for a shared email      | A student at two consultancies must never see both in one place                |
+| 2026-11-26 | Reminders: hourly scan + 07:00 Nepal digest, deduped per user/key | In-app bell stays fresh; one email a day; re-scans never duplicate             |
+| 2026-11-26 | Case reminders go to the counsellor, else the branch managers     | Someone always owns it; owners get dashboards instead (Phase 5)                |
 
 ## Plan status
 
 - [x] Phase 1: Foundations
 - [x] Phase 2: Enquiries, students, cases, state machine + agreement gate, stage stepper
 - [x] Phase 3: Agreements + PDF, payments/receipts/refunds (idempotency), documents (presigned)
-- [ ] Phase 4: Student portal (magic link), BullMQ reminders + digest
+- [x] Phase 4: Student portal (magic link), BullMQ reminders + digest
 - [ ] Phase 5: Dashboard, CSV/XLSX exports, complaints, audit viewer
 - [ ] Phase 6: Playwright, rate-limit tests, seed, Dockerfile, deploy docs

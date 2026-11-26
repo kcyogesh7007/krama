@@ -5,6 +5,7 @@ import { AppException } from '../../common/errors';
 import { requestContext } from '../../infra/context/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { StorageService } from '../../infra/storage/storage.service';
+import { NotificationsService } from '../reminders/notifications.service';
 import type { OrgSnapshot } from './agreement-pdf';
 import { studentFullName } from './agreements.service';
 
@@ -38,6 +39,7 @@ export class AgreementAcknowledgementService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Finds the agreement for a link and switches the request into that tenant, as the student. */
@@ -72,10 +74,26 @@ export class AgreementAcknowledgementService {
   /** What the student sees before acknowledging. Nothing internal (notes, staff) is exposed. */
   async view(token: string) {
     const { id } = await this.resolve(token);
+    return this.viewById(id);
+  }
+
+  /** The portal's version: any sent or acknowledged agreement on the student's own cases. */
+  async viewForStudent(studentId: string, agreementId: string) {
+    const found = await this.prisma.db.agreement.findFirst({
+      where: { id: agreementId, status: { in: ['SENT', 'ACKNOWLEDGED'] }, case: { studentId } },
+      select: { id: true },
+    });
+    if (!found) throw invalidLink();
+    return this.viewById(found.id);
+  }
+
+  private async viewById(id: string) {
     const a = await this.prisma.db.agreement.findFirstOrThrow({
       where: { id },
       select: {
         id: true,
+        status: true,
+        acknowledgedAt: true,
         version: true,
         sentAt: true,
         ackTokenExpiresAt: true,
@@ -122,6 +140,9 @@ export class AgreementAcknowledgementService {
       destination: destinationName(a.case.destinationCountry),
       intakeYear: a.case.intakeYear,
       intakeMonth: a.case.intakeMonth,
+      id: a.id,
+      status: a.status,
+      acknowledgedAt: a.acknowledgedAt,
       version: a.version,
       sentAt: a.sentAt,
       linkExpiresAt: a.ackTokenExpiresAt,
@@ -156,7 +177,11 @@ export class AgreementAcknowledgementService {
       select: {
         id: true,
         case: {
-          select: { student: { select: { firstName: true, middleName: true, lastName: true } } },
+          select: {
+            id: true,
+            caseNumber: true,
+            student: { select: { firstName: true, middleName: true, lastName: true } },
+          },
         },
       },
     });
@@ -193,6 +218,18 @@ export class AgreementAcknowledgementService {
       },
     });
     if (count !== 1) throw invalidLink();
+
+    const recipients = await this.notifications.caseRecipients(a.case.id);
+    await this.notifications.notify(
+      recipients.map((userId) => ({
+        userId,
+        type: 'AGREEMENT_ACKNOWLEDGED' as const,
+        dedupeKey: `agreement-ack:${a.id}`,
+        data: { name: `${s.firstName} ${s.lastName}`, caseNumber: a.case.caseNumber },
+        entityType: 'Case' as const,
+        entityId: a.case.id,
+      })),
+    );
     return { acknowledged: true, acknowledgedAt };
   }
 }

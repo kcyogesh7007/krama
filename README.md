@@ -6,11 +6,12 @@ Student operations for study-abroad consultancies in Nepal, from first enquiry t
 built around the July 2026 consultancy rules: written agreements before service,
 bank/wallet-only payments, student data reporting and a complaints register.
 
-> Status: **Phases 1–3 complete.** Auth, organisations, branches, staff, tenant isolation,
+> Status: **Phases 1–4 complete.** Auth, organisations, branches, staff, tenant isolation,
 > permissions and audit log; enquiries (with a public website form), students, cases and the stage
 > stepper with the agreement gate; agreement templates, PDF agreements and student
-> acknowledgement; payments ledger with receipts and refunds; document checklists and uploads.
-> The student portal and reminders are next.
+> acknowledgement; payments ledger with receipts and refunds; document checklists and uploads;
+> the student portal (magic-link sign-in) and reminders with a daily email digest.
+> Reports, exports and complaints are next.
 > See [CLAUDE.md](CLAUDE.md#plan-status).
 
 ## Quick start (about 15 minutes, mostly `pnpm install`)
@@ -35,7 +36,8 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Open http://localhost:5180 and create a consultancy. Emails (invitations, password resets) are
+Open http://localhost:5180 and create a consultancy. Students sign in at
+http://localhost:5180/portal/login (or use "Invite to student portal" on their page). Emails (invitations, password resets) are
 printed in the API terminal in development, so you can click their links.
 
 | What               | Where                                      |
@@ -80,6 +82,9 @@ printed in the API terminal in development, so you can click their links.
 | `S3_SECRET_ACCESS_KEY`   | with `s3`     |                                |                                                                                   |
 | `S3_FORCE_PATH_STYLE`    |               | `true`                         |                                                                                   |
 | `S3_CREATE_BUCKET`       |               | `false`                        | `true` locally to create the bucket on startup                                    |
+| `REDIS_URL`              |               | `redis://localhost:6379`       | BullMQ (reminders, daily digest)                                                  |
+| `JOBS_ENABLED`           |               | `true`                         | Run scheduled jobs in this process; `false` on extra replicas and in tests        |
+| `PORTAL_SESSION_DAYS`    |               | `30`                           | How long students stay signed in to the portal                                    |
 | `TRUST_PROXY`            |               | `0`                            | Set `1` behind Railway/Render/Fly                                                 |
 | `LOG_LEVEL`              |               | `info`                         |                                                                                   |
 
@@ -104,7 +109,8 @@ flowchart LR
   S --> PDF[PDF<br/>pdfmake]
   S --> S3[(S3 / R2)]
   W -- "presigned PUT/GET<br/>(max 10 min)" --> S3
-  S -. Phase 4 .-> R[(Redis<br/>BullMQ)]
+  S --> R[(Redis<br/>BullMQ jobs)]
+  ST[Student portal<br/>/portal] -- "httpOnly cookie" --> MW
 ```
 
 - **Tenancy:** every row has `organizationId`. A Prisma client extension adds it to every query

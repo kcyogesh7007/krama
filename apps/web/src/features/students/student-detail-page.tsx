@@ -13,7 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/states
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { formatIntake, toDateInput } from '../../lib/format';
-import { applyServerErrors } from '../../lib/forms';
+import { applyServerErrors, errorMessage } from '../../lib/forms';
 import { queryKeys } from '../../lib/queries';
 import type { StudentDetail } from '../../lib/types';
 
@@ -122,14 +122,17 @@ export function StudentDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">
-          {s.firstName} {s.middleName ? `${s.middleName} ` : ''}
-          {s.lastName}
-        </h1>
-        <p className="tabular mt-1 text-sm text-muted">
-          {s.phone} · {s.branch.name}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">
+            {s.firstName} {s.middleName ? `${s.middleName} ` : ''}
+            {s.lastName}
+          </h1>
+          <p className="tabular mt-1 text-sm text-muted">
+            {s.phone} · {s.branch.name}
+          </p>
+        </div>
+        {canWrite && <PortalInvite studentId={s.id} email={s.email} />}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -323,5 +326,33 @@ function NewCaseModal({ studentId, onClose }: { studentId: string; onClose: () =
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Sends the student a sign-in link for the portal (needs an email address). */
+function PortalInvite({ studentId, email }: { studentId: string; email: string | null }) {
+  const { t } = useTranslation();
+  const invite = useMutation({
+    mutationFn: () => api(`/students/${studentId}/portal-invite`, { method: 'POST' }),
+  });
+  return (
+    <div className="text-right">
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={!email}
+        title={email ? undefined : t('portal.inviteNeedsEmail')}
+        loading={invite.isPending}
+        onClick={() => invite.mutate()}
+      >
+        {t('portal.invite')}
+      </Button>
+      {invite.isSuccess && (
+        <p className="mt-1 text-xs text-success-ink">{t('portal.invited', { email })}</p>
+      )}
+      {invite.error && (
+        <p className="mt-1 text-xs text-danger-ink">{errorMessage(invite.error, t)}</p>
+      )}
+    </div>
   );
 }

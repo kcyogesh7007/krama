@@ -13,6 +13,8 @@ Object.assign(process.env, {
   JWT_ACCESS_SECRET: 'e2e-secret-that-is-long-enough-for-validation-0123456789',
   MAIL_DRIVER: 'memory',
   STORAGE_DRIVER: 'memory',
+  // No Redis in e2e: tests call ReminderService directly instead of through the queue.
+  JOBS_ENABLED: 'false',
   CORS_ORIGINS: 'http://localhost:5180',
   WEB_APP_URL: 'http://localhost:5180',
 });

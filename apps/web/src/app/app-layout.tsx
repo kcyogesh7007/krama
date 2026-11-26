@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth, useUser } from '../lib/auth';
 import { cn } from '../lib/forms';
 import { useBranches } from '../lib/queries';
+import { NotificationBell } from './notification-bell';
 import { BranchProvider, useBranchFilter } from './branch-context';
 
 const NAV = [
@@ -120,7 +121,8 @@ function TopBar() {
           className="h-9 w-full rounded-md border border-border bg-surface pr-3 pl-8 text-sm placeholder:text-subtle focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
         />
       </form>
-      <div className="ml-auto">
+      <div className="ml-auto flex items-center gap-1">
+        <NotificationBell />
         <UserMenu />
       </div>
     </header>

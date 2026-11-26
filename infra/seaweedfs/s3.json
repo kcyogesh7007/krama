@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "krama-dev",
+      "credentials": [{ "accessKey": "krama", "secretKey": "krama-dev-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

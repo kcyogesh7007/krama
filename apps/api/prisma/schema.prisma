@@ -1,0 +1,519 @@
+// Krama database schema.
+// Conventions:
+// - Every tenant-owned model has `organizationId`; the tenant Prisma extension
+//   (src/infra/prisma/tenant.extension.ts) injects it into every query. See CLAUDE.md.
+// - Money is integer paisa (`Int`), never Float/Decimal.
+// - Timestamps are timestamptz, stored in UTC; display in Asia/Kathmandu.
+// - Tables/columns are snake_case in Postgres via @@map/@map so raw SQL in reports reads naturally.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  BRANCH_MANAGER
+  COUNSELLOR
+  DOC_OFFICER
+  ACCOUNTANT
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum ActorType {
+  USER
+  STUDENT
+  SYSTEM
+  PUBLIC
+}
+
+// ───────────── Tenancy & identity ─────────────
+
+model Organization {
+  id                         String    @id @default(uuid()) @db.Uuid
+  name                       String
+  legalName                  String    @map("legal_name")
+  /// Used in the public enquiry form URL.
+  slug                       String    @unique
+  companyRegistrationNumber  String    @map("company_registration_number")
+  panVatNumber               String    @map("pan_vat_number")
+  isVatRegistered            Boolean   @default(false) @map("is_vat_registered")
+  ministryRegistrationNumber String?   @map("ministry_registration_number")
+  ministryRegisteredOn       DateTime? @map("ministry_registered_on") @db.Date
+  ministryPermitExpiresOn    DateTime? @map("ministry_permit_expires_on") @db.Date
+  address                    String
+  phone                      String
+  email                      String
+  website                    String?
+  logoKey                    String?   @map("logo_key")
+  /// Cases sitting in one stage longer than this trigger a "stuck" reminder.
+  staleCaseDays              Int       @default(14) @map("stale_case_days")
+  publicEnquiryFormEnabled   Boolean   @default(true) @map("public_enquiry_form_enabled")
+  createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  branches           Branch[]
+  users              User[]
+  invites            Invite[]
+  auditLogs          AuditLog[]
+  students           Student[]
+  enquiries          Enquiry[]
+  enquiryFollowUps   EnquiryFollowUp[]
+  cases              Case[]
+  caseStageEvents    CaseStageEvent[]
+  agreementTemplates AgreementTemplate[]
+  agreements         Agreement[]
+  agreementFeeItems  AgreementFeeItem[]
+  sequences          Sequence[]
+
+  @@map("organizations")
+}
+
+model Branch {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String
+  /// Short code used in receipt numbers, e.g. KTM.
+  code           String
+  address        String
+  phone          String?
+  email          String?
+  isHeadOffice   Boolean   @default(false) @map("is_head_office")
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  users        User[]
+  invites      Invite[]
+  students     Student[]
+  enquiries    Enquiry[]
+  cases        Case[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("branches")
+}
+
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  /// Required for branch-scoped roles (enforced in UsersService / InvitesService).
+  branchId       String?    @map("branch_id") @db.Uuid
+  /// Globally unique so login needs no organisation slug.
+  email          String     @unique
+  name           String
+  phone          String?
+  passwordHash   String     @map("password_hash")
+  role           Role
+  status         UserStatus @default(ACTIVE)
+  lastLoginAt    DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization        Organization         @relation(fields: [organizationId], references: [id])
+  branch              Branch?              @relation(fields: [branchId], references: [id])
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  invitesSent         Invite[]             @relation("InviteInvitedBy")
+  auditLogs           AuditLog[]
+  assignedEnquiries   Enquiry[]            @relation("EnquiryAssignee")
+  followUps           EnquiryFollowUp[]
+  counselledCases     Case[]               @relation("CaseCounsellor")
+  stageEvents         CaseStageEvent[]
+
+  @@index([organizationId, role])
+  @@map("users")
+}
+
+model Invite {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  email          String
+  role           Role
+  branchId       String?   @map("branch_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  invitedById    String    @map("invited_by_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch?      @relation(fields: [branchId], references: [id])
+  invitedBy    User         @relation("InviteInvitedBy", fields: [invitedById], references: [id])
+
+  @@index([organizationId, email])
+  @@map("invites")
+}
+
+/// Global (not tenant-filtered): used before a tenant context exists.
+/// One row per issued refresh token. Rotation links old -> new via replacedById;
+/// presenting an already-replaced token means theft, so the whole family is revoked.
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  ip           String?
+  userAgent    String?   @map("user_agent")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+/// Global (not tenant-filtered).
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+// ───────────── Audit ─────────────
+
+/// Append-only. Written automatically by the tenant Prisma extension for every mutation.
+model AuditLog {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  actorType      ActorType @map("actor_type")
+  actorUserId    String?   @map("actor_user_id") @db.Uuid
+  actorStudentId String?   @map("actor_student_id") @db.Uuid
+  /// e.g. "branch.create", "user.update", "auth.login"
+  action         String
+  entityType     String    @map("entity_type")
+  entityId       String?   @map("entity_id")
+  /// Changed fields only (before/after), with secrets stripped.
+  before         Json?
+  after          Json?
+  ip             String?
+  userAgent      String?   @map("user_agent")
+  requestId      String?   @map("request_id")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  actorUser    User?        @relation(fields: [actorUserId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, entityType, entityId])
+  @@map("audit_logs")
+}
+
+// ───────────── Pipeline (Phase 2) ─────────────
+
+enum CaseStage {
+  ENQUIRY
+  COUNSELLING
+  AGREEMENT
+  APPLICATION
+  OFFER
+  PAYMENT
+  VISA_LODGED
+  DECISION
+  DEPARTED
+  CLOSED_WON
+  CLOSED_LOST
+  VISA_REFUSED
+}
+
+enum EnquirySource {
+  WALK_IN
+  PHONE
+  PUBLIC_FORM
+  FACEBOOK
+  INSTAGRAM
+  TIKTOK
+  REFERRAL
+  EDUCATION_FAIR
+  OTHER
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  FOLLOW_UP
+  CONVERTED
+  LOST
+}
+
+model Student {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  branchId         String    @map("branch_id") @db.Uuid
+  firstName        String    @map("first_name")
+  middleName       String?   @map("middle_name")
+  lastName         String    @map("last_name")
+  dateOfBirth      DateTime? @map("date_of_birth") @db.Date
+  gender           String?
+  /// Normalised E.164, e.g. +9779841234567.
+  phone            String
+  /// Lowercased. Required for student portal access (Phase 4).
+  email            String?
+  address          String?
+  guardianName     String?   @map("guardian_name")
+  guardianPhone    String?   @map("guardian_phone")
+  /// PII: never log.
+  passportNumber   String?   @map("passport_number")
+  passportExpiry   DateTime? @map("passport_expiry") @db.Date
+  /// Array validated by educationEntrySchema in @krama/shared.
+  educationHistory Json      @default("[]") @map("education_history")
+  /// Array validated by testScoreSchema in @krama/shared.
+  testScores       Json      @default("[]") @map("test_scores")
+  notes            String?
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization           Organization @relation(fields: [organizationId], references: [id])
+  branch                 Branch       @relation(fields: [branchId], references: [id])
+  cases                  Case[]
+  enquiries              Enquiry[]
+  agreementsAcknowledged Agreement[]
+
+  @@unique([organizationId, phone])
+  @@unique([organizationId, email])
+  @@index([organizationId, branchId])
+  @@index([organizationId, lastName, firstName])
+  @@map("students")
+}
+
+model Enquiry {
+  id                  String        @id @default(uuid()) @db.Uuid
+  organizationId      String        @map("organization_id") @db.Uuid
+  branchId            String        @map("branch_id") @db.Uuid
+  fullName            String        @map("full_name")
+  phone               String
+  email               String?
+  source              EnquirySource
+  /// ISO-3166 alpha-2 codes.
+  interestedCountries String[]      @map("interested_countries")
+  interestedLevel     String?       @map("interested_level")
+  intakeYear          Int?          @map("intake_year")
+  intakeMonth         Int?          @map("intake_month")
+  message             String?
+  status              EnquiryStatus @default(NEW)
+  assignedToId        String?       @map("assigned_to_id") @db.Uuid
+  /// Earliest open follow-up; kept in sync by EnquiriesService.
+  nextFollowUpAt      DateTime?     @map("next_follow_up_at") @db.Timestamptz(3)
+  lostReason          String?       @map("lost_reason")
+  convertedStudentId  String?       @map("converted_student_id") @db.Uuid
+  convertedAt         DateTime?     @map("converted_at") @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization     Organization      @relation(fields: [organizationId], references: [id])
+  branch           Branch            @relation(fields: [branchId], references: [id])
+  assignedTo       User?             @relation("EnquiryAssignee", fields: [assignedToId], references: [id])
+  convertedStudent Student?          @relation(fields: [convertedStudentId], references: [id])
+  convertedCase    Case?
+  followUps        EnquiryFollowUp[]
+
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, assignedToId, nextFollowUpAt])
+  @@map("enquiries")
+}
+
+model EnquiryFollowUp {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  enquiryId      String    @map("enquiry_id") @db.Uuid
+  dueAt          DateTime  @map("due_at") @db.Timestamptz(3)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(3)
+  note           String?
+  outcome        String?
+  userId         String    @map("user_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  enquiry      Enquiry      @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([organizationId, dueAt])
+  @@map("enquiry_follow_ups")
+}
+
+model Case {
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @map("organization_id") @db.Uuid
+  branchId           String    @map("branch_id") @db.Uuid
+  studentId          String    @map("student_id") @db.Uuid
+  /// Human reference, e.g. C-00042 (per organisation, from Sequence).
+  caseNumber         String    @map("case_number")
+  /// ISO-3166 alpha-2.
+  destinationCountry String    @map("destination_country") @db.Char(2)
+  intakeYear         Int       @map("intake_year")
+  intakeMonth        Int       @map("intake_month")
+  studyLevel         String?   @map("study_level")
+  /// Only CaseStateMachineService may change this.
+  stage              CaseStage @default(COUNSELLING)
+  stageEnteredAt     DateTime  @default(now()) @map("stage_entered_at") @db.Timestamptz(3)
+  counsellorId       String?   @map("counsellor_id") @db.Uuid
+  enquiryId          String?   @unique @map("enquiry_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  branch       Branch           @relation(fields: [branchId], references: [id])
+  student      Student          @relation(fields: [studentId], references: [id])
+  counsellor   User?            @relation("CaseCounsellor", fields: [counsellorId], references: [id])
+  enquiry      Enquiry?         @relation(fields: [enquiryId], references: [id])
+  stageEvents  CaseStageEvent[]
+  agreements   Agreement[]
+
+  @@unique([organizationId, caseNumber])
+  @@index([organizationId, stage])
+  @@index([organizationId, branchId, stage])
+  @@index([organizationId, counsellorId])
+  @@index([organizationId, destinationCountry, intakeYear, intakeMonth])
+  @@map("cases")
+}
+
+/// Append-only history of stage changes. Never updated or deleted.
+model CaseStageEvent {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  caseId         String     @map("case_id") @db.Uuid
+  fromStage      CaseStage? @map("from_stage")
+  toStage        CaseStage  @map("to_stage")
+  /// null = system.
+  actorId        String?    @map("actor_id") @db.Uuid
+  note           String?
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  case         Case         @relation(fields: [caseId], references: [id])
+  actor        User?        @relation(fields: [actorId], references: [id])
+
+  @@index([organizationId, caseId, createdAt])
+  @@map("case_stage_events")
+}
+
+/// Gapless per-organisation counters (case numbers now; receipts and complaints later).
+model Sequence {
+  organizationId String @map("organization_id") @db.Uuid
+  /// "case", "receipt", "complaint"
+  name           String
+  /// Sub-counter, e.g. "KTM:2083/84" for receipts. Empty string when unused.
+  scope          String @default("")
+  value          Int    @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@id([organizationId, name, scope])
+  @@map("sequences")
+}
+
+// ───────────── Agreements (tables now for the stage gate; builder, PDF and flows in Phase 3) ─────────────
+
+enum AgreementStatus {
+  DRAFT
+  SENT
+  ACKNOWLEDGED
+  VOID
+}
+
+enum AcknowledgementMethod {
+  PORTAL
+  SIGNED_COPY_UPLOAD
+}
+
+/// Versioned by (key, version). Editing a template creates a new version.
+model AgreementTemplate {
+  id                         String   @id @default(uuid()) @db.Uuid
+  organizationId             String   @map("organization_id") @db.Uuid
+  key                        String
+  version                    Int
+  name                       String
+  body                       String
+  defaultRefundPolicy        String   @map("default_refund_policy")
+  defaultAdmissionConditions String   @map("default_admission_conditions")
+  defaultScholarshipTerms    String   @map("default_scholarship_terms")
+  isActive                   Boolean  @default(true) @map("is_active")
+  createdAt                  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  agreements   Agreement[]
+
+  @@unique([organizationId, key, version])
+  @@map("agreement_templates")
+}
+
+/// Once ACKNOWLEDGED, an agreement is immutable; changes need a new version.
+model Agreement {
+  id                      String                 @id @default(uuid()) @db.Uuid
+  organizationId          String                 @map("organization_id") @db.Uuid
+  caseId                  String                 @map("case_id") @db.Uuid
+  templateId              String                 @map("template_id") @db.Uuid
+  /// 1, 2, 3... per case.
+  version                 Int
+  supersedesId            String?                @unique @map("supersedes_id") @db.Uuid
+  status                  AgreementStatus        @default(DRAFT)
+  totalFeePaisa           Int                    @map("total_fee_paisa")
+  refundPolicy            String                 @map("refund_policy")
+  admissionConditions     String                 @map("admission_conditions")
+  scholarshipTerms        String                 @map("scholarship_terms")
+  /// Organisation registration details frozen at generation time.
+  orgSnapshot             Json                   @map("org_snapshot")
+  renderedBody            String?                @map("rendered_body")
+  pdfKey                  String?                @map("pdf_key")
+  pdfSha256               String?                @map("pdf_sha256")
+  sentAt                  DateTime?              @map("sent_at") @db.Timestamptz(3)
+  acknowledgedAt          DateTime?              @map("acknowledged_at") @db.Timestamptz(3)
+  acknowledgedByStudentId String?                @map("acknowledged_by_student_id") @db.Uuid
+  acknowledgementMethod   AcknowledgementMethod? @map("acknowledgement_method")
+  acknowledgedIp          String?                @map("acknowledged_ip")
+  acknowledgedUserAgent   String?                @map("acknowledged_user_agent")
+  signedCopyKey           String?                @map("signed_copy_key")
+  voidedAt                DateTime?              @map("voided_at") @db.Timestamptz(3)
+  voidReason              String?                @map("void_reason")
+  createdAt               DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization          Organization       @relation(fields: [organizationId], references: [id])
+  case                  Case               @relation(fields: [caseId], references: [id])
+  template              AgreementTemplate  @relation(fields: [templateId], references: [id])
+  supersedes            Agreement?         @relation("AgreementSupersedes", fields: [supersedesId], references: [id])
+  supersededBy          Agreement?         @relation("AgreementSupersedes")
+  acknowledgedByStudent Student?           @relation(fields: [acknowledgedByStudentId], references: [id])
+  feeItems              AgreementFeeItem[]
+
+  @@unique([caseId, version])
+  @@index([organizationId, caseId, status])
+  @@map("agreements")
+}
+
+model AgreementFeeItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  agreementId    String  @map("agreement_id") @db.Uuid
+  label          String
+  amountPaisa    Int     @map("amount_paisa")
+  refundable     Boolean @default(true)
+  sortOrder      Int     @default(0) @map("sort_order")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  agreement    Agreement    @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+
+  @@map("agreement_fee_items")
+}

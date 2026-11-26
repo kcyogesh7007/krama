@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+/*
+ * Brand tokens. Colour carries meaning (status), never decoration.
+ * Use them as bg-primary, text-ink, border-border, text-danger, etc.
+ */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: #3f3cbb;
+  --color-primary-hover: #33309c;
+  --color-primary-soft: #ecebfa;
+  --color-ink: #111827;
+  --color-muted: #4b5563; /* body text on surface: 7.5:1 contrast */
+  --color-subtle: #6b7280; /* secondary text on white: 4.8:1 */
+  --color-accent: #f2a33a; /* marigold, sparingly */
+  --color-success: #16a34a;
+  --color-success-ink: #166534;
+  --color-warning: #d97706;
+  --color-warning-ink: #92400e;
+  --color-danger: #dc2626;
+  --color-danger-ink: #991b1b;
+  --color-surface: #f8fafc;
+  --color-border: #e5e7eb;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-surface);
+    font-feature-settings: 'cv11';
+  }
+  /* Visible keyboard focus everywhere; mouse clicks don't get the ring. */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Money, dates, counts: digits line up in tables. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

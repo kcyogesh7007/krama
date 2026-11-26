@@ -1,0 +1,87 @@
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router';
+import { LoadingState } from '../components/ui/states';
+import { AcceptInvitePage } from '../features/auth/accept-invite-page';
+import { ForgotPasswordPage, ResetPasswordPage } from '../features/auth/password-pages';
+import { LoginPage } from '../features/auth/login-page';
+import { SignupPage } from '../features/auth/signup-page';
+import { CaseDetailPage } from '../features/cases/case-detail-page';
+import { CasesListPage } from '../features/cases/cases-list-page';
+import { EnquiriesListPage } from '../features/enquiries/enquiries-list-page';
+import { EnquiryDetailPage } from '../features/enquiries/enquiry-detail-page';
+import { PublicFormPage } from '../features/enquiries/public-form-page';
+import { ComingSoon, NotFound } from '../features/placeholder/placeholder-pages';
+import { StudentDetailPage } from '../features/students/student-detail-page';
+import { StudentsListPage } from '../features/students/students-list-page';
+import { BranchesSettings } from '../features/settings/branches-settings';
+import { OrganizationSettings } from '../features/settings/organization-settings';
+import { SettingsLayout } from '../features/settings/settings-layout';
+import { TeamSettings } from '../features/settings/team-settings';
+import { useAuth } from '../lib/auth';
+import { AppLayout } from './app-layout';
+
+/** Signed-in area. Remembers where you were going so login can send you back. */
+function RequireAuth() {
+  const { state } = useAuth();
+  const location = useLocation();
+  if (state.status === 'loading') return <LoadingState />;
+  if (state.status === 'anonymous')
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return <Outlet />;
+}
+
+/** Login/signup pages: signed-in users skip straight to the app. */
+function GuestOnly() {
+  const { state } = useAuth();
+  if (state.status === 'loading') return <LoadingState />;
+  if (state.status === 'authenticated') return <Navigate to="/cases" replace />;
+  return <Outlet />;
+}
+
+export const router = createBrowserRouter([
+  {
+    element: <GuestOnly />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/signup', element: <SignupPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+    ],
+  },
+  // Token links work whether or not someone is signed in on this browser.
+  { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/accept-invite', element: <AcceptInvitePage /> },
+  // Public enquiry form, linkable and embeddable on consultancy websites.
+  { path: '/f/:slug', element: <PublicFormPage /> },
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        element: <AppLayout />,
+        children: [
+          { index: true, element: <Navigate to="/cases" replace /> },
+          { path: '/cases', element: <CasesListPage /> },
+          { path: '/cases/:id', element: <CaseDetailPage /> },
+          { path: '/enquiries', element: <EnquiriesListPage /> },
+          { path: '/enquiries/:id', element: <EnquiryDetailPage /> },
+          { path: '/students', element: <StudentsListPage /> },
+          { path: '/students/:id', element: <StudentDetailPage /> },
+          { path: '/payments', element: <ComingSoon section="nav.payments" phase={3} /> },
+          { path: '/documents', element: <ComingSoon section="nav.documents" phase={3} /> },
+          { path: '/reports', element: <ComingSoon section="nav.reports" phase={5} /> },
+          { path: '/complaints', element: <ComingSoon section="nav.complaints" phase={5} /> },
+          {
+            path: '/settings',
+            element: <SettingsLayout />,
+            children: [
+              { index: true, element: <Navigate to="organization" replace /> },
+              { path: 'organization', element: <OrganizationSettings /> },
+              { path: 'branches', element: <BranchesSettings /> },
+              { path: 'team', element: <TeamSettings /> },
+            ],
+          },
+          { path: '*', element: <NotFound /> },
+        ],
+      },
+    ],
+  },
+  { path: '*', element: <Navigate to="/" replace /> },
+]);

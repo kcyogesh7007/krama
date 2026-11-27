@@ -163,37 +163,37 @@ Node **24.9+** is required (`.nvmrc`). Nest 12 is ESM-only, and Jest can only `r
 
 ## Decisions log
 
-| Date       | Decision                                                           | Why                                                                            |
-| ---------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| 2026-11-25 | NestJS 12, Prisma 7.10, TypeScript 6.0 (not 7)                     | Latest stable; TS 7 native compiler not yet supported by Nest CLI/ts-jest      |
-| 2026-11-25 | zod (Standard Schema) instead of class-validator                   | Nest 12 + Swagger 12 support it natively; one schema shared with the web forms |
-| 2026-11-25 | AsyncLocalStorage request context + Prisma `$extends` for tenancy  | No request-scoped providers; works in jobs and tests too                       |
-| 2026-11-25 | Audit via the Prisma extension, not an HTTP interceptor            | Only the data layer sees the "before" state for diffs                          |
-| 2026-11-25 | SeaweedFS for local S3                                             | MinIO images discontinued                                                      |
-| 2026-11-26 | Node 24 LTS                                                        | Required by Jest for Nest 12's ESM packages                                    |
-| 2026-11-26 | Logout is public (cookie-only)                                     | An expired access token must not prevent signing out                           |
-| 2026-11-26 | Agreement tables created in Phase 2 (builder/PDF in Phase 3)       | The stage gate must check real data, not a stub                                |
-| 2026-11-26 | Transition rules as a pure function in `packages/shared`           | One definition; the stepper can explain blocks without a round trip            |
-| 2026-11-26 | Counsellors see their whole branch but edit only their own cases   | Approved default for open question 3                                           |
-| 2026-11-26 | Case numbers `C-00001` per organisation (Sequence table)           | Gapless, transactional; receipts will reuse the same mechanism                 |
-| 2026-11-26 | Honeypot submissions get a fake 201                                | A 400 would teach bots which field to leave empty                              |
-| 2026-11-26 | pdfmake with built-in Helvetica, English documents                 | Pure JS, no font files or Chromium; Devanagari needs Puppeteer later           |
-| 2026-11-26 | Student acknowledges via emailed single-use link (14 days)         | Phase 4 portal reuses `acknowledgeAsStudent`; typed name + IP/UA as evidence   |
-| 2026-11-26 | Payments need an ACKNOWLEDGED agreement and can't exceed its fees  | Fees may only be taken under a written agreement                               |
-| 2026-11-26 | Refund approval needs a second person (owner exempt)               | Separation of duties; small offices are often owner-run                        |
-| 2026-11-26 | Sending an agreement needs the MoEST registration number           | The rules require agreements to state the agency's registration details        |
-| 2026-11-26 | BS calendar table covers 2070-2085 only                            | Month lengths must come from the official calendar; a test warns a year ahead  |
-| 2026-11-26 | Portal: magic link (15 min) -> DB-backed cookie session (30 days)  | No passwords for students; revocable; SameSite=Strict blocks CSRF              |
-| 2026-11-26 | One portal session per organisation, even for a shared email       | A student at two consultancies must never see both in one place                |
-| 2026-11-26 | Reminders: hourly scan + 07:00 Nepal digest, deduped per user/key  | In-app bell stays fresh; one email a day; re-scans never duplicate             |
-| 2026-11-26 | Case reminders go to the counsellor, else the branch managers      | Someone always owns it; owners get dashboards instead (Phase 5)                |
-| 2026-11-26 | recharts for the dashboard (approved), lazy-loaded                 | Accessible SVG charts; ~120 KB gzipped only on /reports                        |
-| 2026-11-26 | Reports by BS fiscal year (Shrawan-Asar) or custom dates           | Ministry reporting uses the fiscal year; custom ranges for everything else     |
-| 2026-11-26 | Complaint numbers `CMP-{BS FY}-{0001}` per organisation            | Gapless per year via Sequence, like receipts                                   |
-| 2026-11-26 | Student data export includes passport numbers                      | Likely required for ministry reporting; exports are permissioned and audited   |
-| 2026-11-27 | Demo seed through the real services, not SQL                       | Demo data obeys triggers, sequences and the agreement gate                     |
-| 2026-11-27 | Playwright runs its own API/web/database, not the dev servers      | Tests never touch dev data; CI uses the same config                            |
-| 2026-11-27 | `effect`/`uuid` audit findings left open (transitive, unreachable) | Overrides change dependencies: needs the owner's approval (docs/security.md)   |
+| Date       | Decision                                                          | Why                                                                            |
+| ---------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 2026-11-25 | NestJS 12, Prisma 7.10, TypeScript 6.0 (not 7)                    | Latest stable; TS 7 native compiler not yet supported by Nest CLI/ts-jest      |
+| 2026-11-25 | zod (Standard Schema) instead of class-validator                  | Nest 12 + Swagger 12 support it natively; one schema shared with the web forms |
+| 2026-11-25 | AsyncLocalStorage request context + Prisma `$extends` for tenancy | No request-scoped providers; works in jobs and tests too                       |
+| 2026-11-25 | Audit via the Prisma extension, not an HTTP interceptor           | Only the data layer sees the "before" state for diffs                          |
+| 2026-11-25 | SeaweedFS for local S3                                            | MinIO images discontinued                                                      |
+| 2026-11-26 | Node 24 LTS                                                       | Required by Jest for Nest 12's ESM packages                                    |
+| 2026-11-26 | Logout is public (cookie-only)                                    | An expired access token must not prevent signing out                           |
+| 2026-11-26 | Agreement tables created in Phase 2 (builder/PDF in Phase 3)      | The stage gate must check real data, not a stub                                |
+| 2026-11-26 | Transition rules as a pure function in `packages/shared`          | One definition; the stepper can explain blocks without a round trip            |
+| 2026-11-26 | Counsellors see their whole branch but edit only their own cases  | Approved default for open question 3                                           |
+| 2026-11-26 | Case numbers `C-00001` per organisation (Sequence table)          | Gapless, transactional; receipts will reuse the same mechanism                 |
+| 2026-11-26 | Honeypot submissions get a fake 201                               | A 400 would teach bots which field to leave empty                              |
+| 2026-11-26 | pdfmake with built-in Helvetica, English documents                | Pure JS, no font files or Chromium; Devanagari needs Puppeteer later           |
+| 2026-11-26 | Student acknowledges via emailed single-use link (14 days)        | Phase 4 portal reuses `acknowledgeAsStudent`; typed name + IP/UA as evidence   |
+| 2026-11-26 | Payments need an ACKNOWLEDGED agreement and can't exceed its fees | Fees may only be taken under a written agreement                               |
+| 2026-11-26 | Refund approval needs a second person (owner exempt)              | Separation of duties; small offices are often owner-run                        |
+| 2026-11-26 | Sending an agreement needs the MoEST registration number          | The rules require agreements to state the agency's registration details        |
+| 2026-11-26 | BS calendar table covers 2070-2085 only                           | Month lengths must come from the official calendar; a test warns a year ahead  |
+| 2026-11-26 | Portal: magic link (15 min) -> DB-backed cookie session (30 days) | No passwords for students; revocable; SameSite=Strict blocks CSRF              |
+| 2026-11-26 | One portal session per organisation, even for a shared email      | A student at two consultancies must never see both in one place                |
+| 2026-11-26 | Reminders: hourly scan + 07:00 Nepal digest, deduped per user/key | In-app bell stays fresh; one email a day; re-scans never duplicate             |
+| 2026-11-26 | Case reminders go to the counsellor, else the branch managers     | Someone always owns it; owners get dashboards instead (Phase 5)                |
+| 2026-11-26 | recharts for the dashboard (approved), lazy-loaded                | Accessible SVG charts; ~120 KB gzipped only on /reports                        |
+| 2026-11-26 | Reports by BS fiscal year (Shrawan-Asar) or custom dates          | Ministry reporting uses the fiscal year; custom ranges for everything else     |
+| 2026-11-26 | Complaint numbers `CMP-{BS FY}-{0001}` per organisation           | Gapless per year via Sequence, like receipts                                   |
+| 2026-11-26 | Student data export includes passport numbers                     | Likely required for ministry reporting; exports are permissioned and audited   |
+| 2026-11-27 | Demo seed through the real services, not SQL                      | Demo data obeys triggers, sequences and the agreement gate                     |
+| 2026-11-27 | Playwright runs its own API/web/database, not the dev servers     | Tests never touch dev data; CI uses the same config                            |
+| 2026-11-27 | pnpm overrides for `effect` and `uuid` (approved)                 | Clears `pnpm audit`; remove when Prisma/exceljs update (docs/security.md)      |
 
 ## Plan status
 

@@ -46,10 +46,9 @@ Re-check before each release; tick the "manual" items by hand.
 
 ## Dependencies (`pnpm audit --prod`, 2026-11-27)
 
-| Advisory                             | Path                     | Assessment                                                                                                                                                           |
-| ------------------------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| effect <=3.22.0 ReDoS (high)         | prisma CLI config loader | Runs only for CLI commands (migrations) with our own config file; not reachable from requests. Fix: pnpm override to `effect@>=3.22.1` or a Prisma update. **Open.** |
-| uuid <11.1.1 bounds check (moderate) | exceljs                  | Only affects uuid v3/v5/v6 with a caller-supplied buffer; exceljs uses v4. Fix: pnpm override or exceljs update. **Open.**                                           |
+No known vulnerabilities. Two transitive packages are pinned with `pnpm.overrides` in the root
+`package.json`: `effect@^3.22.1` (Prisma CLI config, ReDoS fix) and `uuid@^11.1.1` (exceljs,
+bounds-check fix). Remove each override once Prisma/exceljs ship the fixed version themselves.
 
 ## Manual checks before go-live
 

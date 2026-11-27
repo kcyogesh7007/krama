@@ -6,12 +6,13 @@ Student operations for study-abroad consultancies in Nepal, from first enquiry t
 built around the July 2026 consultancy rules: written agreements before service,
 bank/wallet-only payments, student data reporting and a complaints register.
 
-> Status: **Phases 1–4 complete.** Auth, organisations, branches, staff, tenant isolation,
+> Status: **MVP complete (Phases 1–6).** Auth, organisations, branches, staff, tenant isolation,
 > permissions and audit log; enquiries (with a public website form), students, cases and the stage
 > stepper with the agreement gate; agreement templates, PDF agreements and student
 > acknowledgement; payments ledger with receipts and refunds; document checklists and uploads;
-> the student portal (magic-link sign-in) and reminders with a daily email digest.
-> Reports, exports and complaints are next.
+> the student portal (magic-link sign-in) and reminders with a daily email digest; the owner
+> dashboard, CSV/XLSX compliance exports, the complaints register and the audit log viewer.
+> Browser tests, rate-limit tests, demo seed data, a Dockerfile and deploy docs are in place.
 > See [CLAUDE.md](CLAUDE.md#plan-status).
 
 ## Quick start (about 15 minutes, mostly `pnpm install`)
@@ -29,14 +30,17 @@ docker compose up -d
 cp apps/api/.env.example apps/api/.env
 # then set JWT_ACCESS_SECRET (the file shows a one-line command that generates one)
 
-# 4. Database
+# 4. Database (and optional demo data)
 pnpm db:migrate
+pnpm db:seed
 
 # 5. Run the API and web app
 pnpm dev
 ```
 
-Open http://localhost:5180 and create a consultancy. Students sign in at
+Open http://localhost:5180. With the demo data, sign in as `sita@himalayan-pathways.example`
+(password `krama-demo-2026`; other roles: `ramesh`, `nisha`, `anil`, `gita`, `hari` at the same
+domain), or create your own consultancy at `/signup`. Students sign in at
 http://localhost:5180/portal/login (or use "Invite to student portal" on their page). Emails (invitations, password resets) are
 printed in the API terminal in development, so you can click their links.
 
@@ -58,7 +62,8 @@ printed in the API terminal in development, so you can click their links.
 | `pnpm test:e2e`                                | API end-to-end tests against a throwaway Postgres (Docker required)   |
 | `pnpm db:migrate`                              | Create/apply migrations after editing `apps/api/prisma/schema.prisma` |
 | `pnpm db:studio`                               | Browse the database                                                   |
-| `pnpm db:seed`                                 | Demo data (arrives in Phase 6)                                        |
+| `pnpm db:seed`                                 | Demo consultancy (see below). Never on production                     |
+| `pnpm test:ui`                                 | Playwright browser tests (needs `docker compose up -d`; own database) |
 
 ## Environment variables (`apps/api/.env`)
 
@@ -123,13 +128,8 @@ flowchart LR
 
 More detail and conventions: [CLAUDE.md](CLAUDE.md).
 
-## Deployment (outline; full guide in Phase 6)
+## Deployment
 
-- **Web → Vercel.** Add a rewrite from `/api/:path*` to the API's URL, so the refresh cookie stays
-  first-party (`SameSite=Lax`). Without it, Safari and others drop the cookie.
-- **API → Railway or Render.** Run `pnpm --filter @krama/api db:deploy` before starting.
-  Set `NODE_ENV=production`, `TRUST_PROXY=1`, `MAIL_DRIVER=resend`. A Dockerfile is added in Phase 6.
-- **Database → Neon** (or any managed Postgres 16).
-- **Files → Cloudflare R2.** Create the bucket and an API token, set the `S3_*` variables, and
-  add a CORS rule allowing `PUT` and `GET` from the web app's origin with the `Content-Type`
-  header (browsers upload straight to R2).
+Web on Vercel, API on Railway or Render (Docker: `apps/api/Dockerfile`), Postgres on Neon,
+files on Cloudflare R2, email through Resend. Step-by-step guide, backups and restore:
+[docs/deploy.md](docs/deploy.md). Security review checklist: [docs/security.md](docs/security.md).

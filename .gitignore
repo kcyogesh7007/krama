@@ -14,3 +14,8 @@ test-results/
 .vscode/*
 !.vscode/extensions.json
 test/.e2e-db-url
+
+# Playwright
+apps/web/e2e/.mail/
+apps/web/playwright-report/
+apps/web/test-results/

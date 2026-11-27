@@ -8,7 +8,8 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
-    seed: 'node --experimental-strip-types prisma/seed.ts',
+    // The seed uses the real services, so it runs from the compiled app (see src/seed.ts).
+    seed: 'node dist/seed.js',
   },
   // Optional so `prisma generate` works in CI and Docker builds without a database.
   // Commands that need a database (migrate, studio) fail clearly if it is missing.

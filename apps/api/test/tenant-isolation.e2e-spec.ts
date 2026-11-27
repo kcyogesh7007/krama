@@ -11,6 +11,7 @@ import {
   uniq,
 } from './helpers/app';
 import { complianceIsolationTests } from './helpers/compliance-isolation';
+import { reportsIsolationTests } from './helpers/reports-isolation';
 import { createCase, createEnquiry } from './helpers/pipeline';
 
 const API = '/api/v1';
@@ -249,6 +250,7 @@ describe('Tenant isolation (e2e)', () => {
   });
 
   complianceIsolationTests(() => ({ t, a, b }));
+  reportsIsolationTests(() => ({ t, a, b }));
 
   describe('branch scoping', () => {
     it("shows a counsellor only their own branch's staff", async () => {

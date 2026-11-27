@@ -1,6 +1,10 @@
 import {
   adToBs,
   bsFiscalYear,
+  bsMonthKey,
+  fiscalYearBounds,
+  fiscalYearMonths,
+  supportedFiscalYears,
   bsToAd,
   daysInBsMonth,
   FIRST_BS_YEAR,
@@ -115,5 +119,30 @@ describe('formatting', () => {
       startYear: 2081,
       label: '2081/82',
     });
+  });
+});
+
+describe('fiscal years', () => {
+  it('runs from 1 Shrawan to 1 Shrawan, in Nepal time', () => {
+    const fy = fiscalYearBounds(2081);
+    // 1 Shrawan 2081 = 16 July 2024; 00:00 in Kathmandu is 18:15 UTC the day before.
+    expect(fy.start.toISOString()).toBe('2024-07-15T18:15:00.000Z');
+    expect(fy.end.toISOString()).toBe('2025-07-16T18:15:00.000Z');
+    expect(fy.label).toBe('2081/82');
+  });
+
+  it('lists the 12 months from Shrawan to Asar', () => {
+    const months = fiscalYearMonths(2083);
+    expect(months).toHaveLength(12);
+    expect(months[0]).toEqual({ key: '2083-04', label: 'Shrawan 2083' });
+    expect(months[11]).toEqual({ key: '2084-03', label: 'Asar 2084' });
+    expect(bsMonthKey(new Date('2026-11-26T06:00:00Z'))).toMatch(/^2083-0[78]$/);
+  });
+
+  it('only offers years the table fully covers', () => {
+    const years = supportedFiscalYears();
+    expect(years[0]).toBe(LAST_BS_YEAR - 1);
+    for (const y of years) expect(() => fiscalYearBounds(y)).not.toThrow();
+    expect(() => fiscalYearBounds(LAST_BS_YEAR)).toThrow(RangeError);
   });
 });

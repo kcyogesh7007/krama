@@ -7,9 +7,12 @@
 // - Tables/columns are snake_case in Postgres via @@map/@map so raw SQL in reports reads naturally.
 
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "cjs"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  /// Pinned: otherwise Prisma infers it from tsconfig, which isn't present when the Docker build
+  /// runs `prisma generate` during install (it then emits "./x.ts" imports that can't load).
+  importFileExtension = "js"
 }
 
 datasource db {
@@ -84,6 +87,7 @@ model Organization {
   portalTokens       PortalToken[]
   portalSessions     PortalSession[]
   notifications      Notification[]
+  complaints         Complaint[]
 
   @@map("organizations")
 }
@@ -109,6 +113,7 @@ model Branch {
   enquiries    Enquiry[]
   cases        Case[]
   payments     Payment[]
+  complaints   Complaint[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -147,6 +152,7 @@ model User {
   documentsUploaded   Document[]           @relation("DocumentUploadedByUser")
   documentsVerified   Document[]           @relation("DocumentVerifiedBy")
   notifications       Notification[]
+  complaintsAssigned  Complaint[]          @relation("ComplaintAssignee")
 
   @@index([organizationId, role])
   @@map("users")
@@ -310,6 +316,7 @@ model Student {
   documentsUploaded      Document[]      @relation("DocumentUploadedByStudent")
   portalTokens           PortalToken[]
   portalSessions         PortalSession[]
+  complaints             Complaint[]
 
   @@unique([organizationId, phone])
   @@unique([organizationId, email])
@@ -404,6 +411,7 @@ model Case {
   refunds              Refund[]
   documentRequirements DocumentRequirement[]
   documents            Document[]
+  complaints           Complaint[]
 
   @@unique([organizationId, caseNumber])
   @@index([organizationId, stage])
@@ -836,4 +844,56 @@ model Notification {
   @@index([organizationId, userId, readAt])
   @@index([organizationId, digestedAt])
   @@map("notifications")
+}
+
+// ───────────── Complaints register (Phase 5) ─────────────
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ComplaintCategory {
+  FEES_REFUND
+  MISREPRESENTATION
+  DOCUMENTATION
+  SERVICE_QUALITY
+  STAFF_CONDUCT
+  OTHER
+}
+
+/// The ministry grades agencies partly on complaints, so the register is never edited away:
+/// rows can't be deleted and the original description can't change (DB trigger).
+model Complaint {
+  id                 String            @id @default(uuid()) @db.Uuid
+  organizationId     String            @map("organization_id") @db.Uuid
+  branchId           String            @map("branch_id") @db.Uuid
+  /// CMP-{BS fiscal year}-{seq}, e.g. CMP-2083/84-0007.
+  referenceNumber    String            @map("reference_number")
+  studentId          String?           @map("student_id") @db.Uuid
+  caseId             String?           @map("case_id") @db.Uuid
+  complainantName    String            @map("complainant_name")
+  complainantContact String?           @map("complainant_contact")
+  channel            String
+  receivedAt         DateTime          @map("received_at") @db.Timestamptz(3)
+  category           ComplaintCategory
+  description        String
+  status             ComplaintStatus   @default(OPEN)
+  assignedToId       String?           @map("assigned_to_id") @db.Uuid
+  resolution         String?
+  resolvedAt         DateTime?         @map("resolved_at") @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  student      Student?     @relation(fields: [studentId], references: [id])
+  case         Case?        @relation(fields: [caseId], references: [id])
+  assignedTo   User?        @relation("ComplaintAssignee", fields: [assignedToId], references: [id])
+
+  @@unique([organizationId, referenceNumber])
+  @@index([organizationId, status, receivedAt])
+  @@map("complaints")
 }

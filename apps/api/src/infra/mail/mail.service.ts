@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { Resend } from 'resend';
 
@@ -37,6 +39,25 @@ export class MemoryMailService extends MailService {
 
   lastTo(email: string): MailMessage | undefined {
     return [...this.sent].reverse().find((m) => m.to === email);
+  }
+}
+
+/**
+ * Browser tests: each email becomes a JSON file in a folder, so Playwright can follow the links in
+ * it. Never used in production (env validation requires resend there).
+ */
+export class FileMailService extends MailService {
+  private counter = 0;
+
+  constructor(private readonly dir: string) {
+    super();
+  }
+
+  async send(message: MailMessage): Promise<void> {
+    await mkdir(this.dir, { recursive: true });
+    const safeTo = message.to.replace(/[^a-z0-9@._-]/gi, '_');
+    const name = `${Date.now()}-${String(++this.counter).padStart(4, '0')}-${safeTo}.json`;
+    await writeFile(join(this.dir, name), JSON.stringify(message, null, 2));
   }
 }
 

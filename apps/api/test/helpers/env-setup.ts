@@ -15,6 +15,8 @@ Object.assign(process.env, {
   STORAGE_DRIVER: 'memory',
   // No Redis in e2e: tests call ReminderService directly instead of through the queue.
   JOBS_ENABLED: 'false',
+  // Most tests sign in many times from one IP. rate-limits.e2e-spec.ts turns this back on.
+  RATE_LIMIT_ENABLED: 'false',
   CORS_ORIGINS: 'http://localhost:5180',
   WEB_APP_URL: 'http://localhost:5180',
 });

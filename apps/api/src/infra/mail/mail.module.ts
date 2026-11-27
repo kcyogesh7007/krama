@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env';
 import {
   ConsoleMailService,
+  FileMailService,
   MailService,
   MemoryMailService,
   ResendMailService,
@@ -24,6 +25,8 @@ import { MailTemplates } from './templates';
             );
           case 'memory':
             return new MemoryMailService();
+          case 'file':
+            return new FileMailService(config.get('MAIL_DIR', { infer: true }) ?? 'mail');
           default:
             return new ConsoleMailService();
         }

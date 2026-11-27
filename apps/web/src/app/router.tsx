@@ -6,6 +6,7 @@ import { LoginPage } from '../features/auth/login-page';
 import { SignupPage } from '../features/auth/signup-page';
 import { PublicAgreementPage } from '../features/agreements/public-agreement-page';
 import { CaseDetailPage } from '../features/cases/case-detail-page';
+import { ComplaintsPage } from '../features/complaints/complaints-page';
 import { CasesListPage } from '../features/cases/cases-list-page';
 import { DocumentsPage } from '../features/documents/documents-page';
 import { EnquiriesListPage } from '../features/enquiries/enquiries-list-page';
@@ -20,10 +21,11 @@ import {
   PortalLayout,
   PortalLoginPage,
 } from '../features/portal/portal-pages';
-import { ComingSoon, NotFound } from '../features/placeholder/placeholder-pages';
+import { NotFound } from '../features/placeholder/placeholder-pages';
 import { StudentDetailPage } from '../features/students/student-detail-page';
 import { StudentsListPage } from '../features/students/students-list-page';
 import { AgreementTemplatesSettings } from '../features/settings/agreement-templates-settings';
+import { AuditSettings } from '../features/settings/audit-settings';
 import { BranchesSettings } from '../features/settings/branches-settings';
 import { ChecklistsSettings } from '../features/settings/checklists-settings';
 import { OrganizationSettings } from '../features/settings/organization-settings';
@@ -93,8 +95,15 @@ export const router = createBrowserRouter([
           { path: '/students/:id', element: <StudentDetailPage /> },
           { path: '/payments', element: <PaymentsPage /> },
           { path: '/documents', element: <DocumentsPage /> },
-          { path: '/reports', element: <ComingSoon section="nav.reports" phase={5} /> },
-          { path: '/complaints', element: <ComingSoon section="nav.complaints" phase={5} /> },
+          {
+            // Lazy: the chart library is only downloaded when someone opens Reports.
+            path: '/reports',
+            lazy: () =>
+              import('../features/reports/reports-page').then((m) => ({
+                Component: m.ReportsPage,
+              })),
+          },
+          { path: '/complaints', element: <ComplaintsPage /> },
           {
             path: '/settings',
             element: <SettingsLayout />,
@@ -105,6 +114,7 @@ export const router = createBrowserRouter([
               { path: 'team', element: <TeamSettings /> },
               { path: 'agreements', element: <AgreementTemplatesSettings /> },
               { path: 'checklists', element: <ChecklistsSettings /> },
+              { path: 'audit', element: <AuditSettings /> },
             ],
           },
           { path: '*', element: <NotFound /> },

@@ -327,7 +327,8 @@
     "noInvites": "No pending invitations",
     "allBranchesRole": "Works across all branches",
     "agreements": "Agreements",
-    "checklists": "Checklists"
+    "checklists": "Checklists",
+    "audit": "Audit log"
   },
   "placeholder": {
     "title": "{{section}} is coming soon",
@@ -637,5 +638,135 @@
     "CASE_STUCK": "{{name}} ({{caseNumber}}) has been in {{stage}} for {{days}} days",
     "AGREEMENT_ACKNOWLEDGED": "{{name}} ({{caseNumber}}) confirmed their agreement",
     "DOCUMENT_UPLOADED": "{{name}} ({{caseNumber}}) uploaded {{document}}"
+  },
+  "reports": {
+    "title": "Reports",
+    "description": "How the consultancy is doing, and the files the ministry asks for.",
+    "period": "Period",
+    "fiscalYear": "Fiscal year",
+    "customRange": "Custom dates",
+    "pickRange": "Choose a start and end date.",
+    "branchHint": "Use the branch switcher at the top to report on one branch.",
+    "kpi": {
+      "enquiries": "New enquiries",
+      "converted": "{{rate}} became cases",
+      "cases": "New cases",
+      "departed": "Departed",
+      "refused_one": "{{count}} visa refused",
+      "refused_other": "{{count}} visas refused",
+      "received": "Received",
+      "refunded": "Refunded",
+      "net": "Net income",
+      "outstanding": "Outstanding",
+      "today": "owed today, all agreements",
+      "complaints": "Open complaints",
+      "received_complaints_one": "{{count}} received in period",
+      "received_complaints_other": "{{count}} received in period"
+    },
+    "cases": "Cases",
+    "casesByStage": "Cases by stage",
+    "casesByStageHint": "All cases today, whatever the period.",
+    "moneyByMonth": "Received and refunded by month",
+    "moneyByMonthHint": "By Nepali month. Voided payments are left out.",
+    "showTable": "Show as table",
+    "showChart": "Show as chart",
+    "month": "Month",
+    "conversion": "Conversion",
+    "conversionHint": "Enquiries and cases opened in the period. Signed: agreement acknowledged. Won: departed. Lost: closed lost or visa refused.",
+    "groupBy": "Group by",
+    "by": {
+      "counsellor": "Counsellor",
+      "branch": "Branch",
+      "destination": "Destination"
+    },
+    "col": {
+      "enquiries": "Enquiries",
+      "converted": "Converted",
+      "cases": "Cases",
+      "signed": "Signed",
+      "won": "Won",
+      "lost": "Lost"
+    },
+    "noActivity": "No enquiries or cases in this period.",
+    "exports": "Compliance exports",
+    "exportsHint": "For the selected period and branch. Each download is recorded in the audit log.",
+    "export": {
+      "student-data": {
+        "title": "Student data report",
+        "body": "Students whose cases were opened in the period, with contact, passport, destination and fee details."
+      },
+      "income-refunds": {
+        "title": "Income and refunds",
+        "body": "Every payment and refund, with a summary by Nepali month (XLSX)."
+      },
+      "complaints": {
+        "title": "Complaints register",
+        "body": "Complaints received in the period and how they were resolved."
+      }
+    }
+  },
+  "complaints": {
+    "title": "Complaints",
+    "description": "The complaints register. Complaints are kept as received and never deleted.",
+    "new": "Record complaint",
+    "newHint": "Write down the complaint as the person described it. It can’t be edited later.",
+    "record": "Record complaint",
+    "searchPlaceholder": "Reference, name or case no.",
+    "empty": "No complaints",
+    "emptyBody": "Complaints you record appear here, with their reference numbers.",
+    "reference": "Reference",
+    "received": "Received",
+    "complainant": "Complainant",
+    "complainantHint": "Can be a parent or sponsor, not only the student",
+    "contact": "Contact",
+    "channel": "How it came in",
+    "category": "Category",
+    "case": "Case",
+    "caseHint": "Links the complaint to the student’s case",
+    "descriptionLabel": "Complaint",
+    "descriptionHint": "What happened, in the complainant’s words.",
+    "assignedTo": "Handled by",
+    "status": "Status",
+    "resolution": "Resolution",
+    "resolutionRequired": "Describe how it was resolved",
+    "immutableNote": "The original complaint stays as recorded. Status changes are kept in the audit log."
+  },
+  "complaintStatus": {
+    "OPEN": "Open",
+    "IN_PROGRESS": "In progress",
+    "RESOLVED": "Resolved",
+    "CLOSED": "Closed"
+  },
+  "complaintCategory": {
+    "FEES_REFUND": "Fees or refund",
+    "MISREPRESENTATION": "Misleading advice",
+    "DOCUMENTATION": "Documents",
+    "SERVICE_QUALITY": "Service quality",
+    "STAFF_CONDUCT": "Staff conduct",
+    "OTHER": "Other"
+  },
+  "complaintChannel": {
+    "WALK_IN": "In person",
+    "PHONE": "Phone",
+    "EMAIL": "Email",
+    "LETTER": "Letter",
+    "SOCIAL_MEDIA": "Social media",
+    "MINISTRY_REFERRAL": "Referred by the ministry",
+    "OTHER": "Other"
+  },
+  "audit": {
+    "description": "Every change to your data, every sign-in and every export, with who did it and when.",
+    "empty": "Nothing matches these filters",
+    "when": "When",
+    "who": "Who",
+    "action": "Action",
+    "record": "Record",
+    "field": "Field",
+    "before": "Before",
+    "after": "After",
+    "changes_one": "{{count}} change",
+    "changes_other": "{{count}} changes",
+    "student": "Student (portal)",
+    "public": "Public form"
   }
 }

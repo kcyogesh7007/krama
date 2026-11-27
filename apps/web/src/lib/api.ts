@@ -71,6 +71,41 @@ interface RequestOptions {
   headers?: Record<string, string>;
 }
 
+/**
+ * Downloads a generated file (CSV/XLSX export) with the access token, then hands it to the
+ * browser's save dialog. A plain <a href> can't send the Authorization header.
+ */
+export async function downloadFile(path: string): Promise<void> {
+  const send = () =>
+    fetch(`${BASE}${path}`, {
+      credentials: 'same-origin',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+  let res = await send();
+  if (res.status === 401 && accessToken && (await refreshSession())) res = await send();
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(
+      res.status,
+      body ?? {
+        statusCode: res.status,
+        code: 'DOWNLOAD_FAILED',
+        message: 'The download failed. Please try again.',
+        timestamp: new Date().toISOString(),
+        path,
+      },
+    );
+  }
+  const name =
+    /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download';
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const send = () =>
     fetch(`${BASE}${path}`, {

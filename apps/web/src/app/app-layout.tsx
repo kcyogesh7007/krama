@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { can } from '@krama/shared';
 import { useAuth, useUser } from '../lib/auth';
 import { cn } from '../lib/forms';
 import { useBranches } from '../lib/queries';
@@ -25,10 +26,15 @@ const NAV = [
   { to: '/cases', key: 'nav.cases', icon: FolderKanban },
   { to: '/enquiries', key: 'nav.enquiries', icon: Inbox },
   { to: '/students', key: 'nav.students', icon: Users },
-  { to: '/payments', key: 'nav.payments', icon: CreditCard },
-  { to: '/documents', key: 'nav.documents', icon: FileText },
-  { to: '/reports', key: 'nav.reports', icon: BarChart3 },
-  { to: '/complaints', key: 'nav.complaints', icon: MessageSquareWarning },
+  { to: '/payments', key: 'nav.payments', icon: CreditCard, permission: 'payment.read' },
+  { to: '/documents', key: 'nav.documents', icon: FileText, permission: 'document.read' },
+  { to: '/reports', key: 'nav.reports', icon: BarChart3, permission: 'report.read' },
+  {
+    to: '/complaints',
+    key: 'nav.complaints',
+    icon: MessageSquareWarning,
+    permission: 'complaint.read',
+  },
   { to: '/settings', key: 'nav.settings', icon: Settings },
 ] as const;
 
@@ -58,23 +64,26 @@ function Sidebar() {
         <span className="font-semibold text-ink">{t('app.name')}</span>
       </div>
       <nav aria-label={t('nav.main')} className="flex-1 space-y-0.5 overflow-y-auto p-2">
-        {NAV.map(({ to, key, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium',
-                isActive
-                  ? 'bg-primary-soft text-primary'
-                  : 'text-muted hover:bg-surface hover:text-ink',
-              )
-            }
-          >
-            <Icon className="size-4" aria-hidden="true" />
-            {t(key)}
-          </NavLink>
-        ))}
+        {/* Only what this role can open (the API enforces it regardless). */}
+        {NAV.filter((n) => !('permission' in n) || can(user.role, n.permission)).map(
+          ({ to, key, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium',
+                  isActive
+                    ? 'bg-primary-soft text-primary'
+                    : 'text-muted hover:bg-surface hover:text-ink',
+                )
+              }
+            >
+              <Icon className="size-4" aria-hidden="true" />
+              {t(key)}
+            </NavLink>
+          ),
+        )}
       </nav>
       <div className="border-t border-border p-3 text-xs text-subtle">
         <p className="truncate font-medium text-muted">{user.organization.name}</p>

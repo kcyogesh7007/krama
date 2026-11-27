@@ -35,7 +35,9 @@ export const envSchema = z
     /** Base URL of the web app, used in email links. */
     WEB_APP_URL: z.url().default('http://localhost:5180'),
 
-    MAIL_DRIVER: z.enum(['console', 'resend', 'memory']).default('console'),
+    /** console (dev), resend (production), memory (API tests), file (browser tests read MAIL_DIR). */
+    MAIL_DRIVER: z.enum(['console', 'resend', 'memory', 'file']).default('console'),
+    MAIL_DIR: z.string().optional(),
     MAIL_FROM: z.string().default('Krama <no-reply@krama.local>'),
     RESEND_API_KEY: z.string().optional(),
 
@@ -56,6 +58,8 @@ export const envSchema = z
     REDIS_URL: z.url().default('redis://localhost:6379'),
     /** Run the scheduled jobs in this process. Off in tests; on in exactly one place in production. */
     JOBS_ENABLED: z.stringbool().default(true),
+    /** Per-IP rate limits (auth, public forms, portal sign-in). Only ever off in tests. */
+    RATE_LIMIT_ENABLED: z.stringbool().default(true),
     /** How long a student stays signed in to the portal. */
     PORTAL_SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   })
@@ -70,12 +74,26 @@ export const envSchema = z
     if (env.NODE_ENV === 'production' && env.MAIL_DRIVER !== 'resend') {
       ctx.addIssue({ code: 'custom', path: ['MAIL_DRIVER'], message: 'Use resend in production' });
     }
+    if (env.MAIL_DRIVER === 'file' && !env.MAIL_DIR) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_DIR'],
+        message: 'Required when MAIL_DRIVER=file',
+      });
+    }
     if (env.STORAGE_DRIVER === 's3') {
       for (const key of ['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) {
         if (!env[key]) {
           ctx.addIssue({ code: 'custom', path: [key], message: 'Required when STORAGE_DRIVER=s3' });
         }
       }
+    }
+    if (env.NODE_ENV === 'production' && !env.RATE_LIMIT_ENABLED) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RATE_LIMIT_ENABLED'],
+        message: 'Must be on in production',
+      });
     }
     if (env.NODE_ENV === 'production' && env.STORAGE_DRIVER !== 's3') {
       ctx.addIssue({ code: 'custom', path: ['STORAGE_DRIVER'], message: 'Use s3 in production' });

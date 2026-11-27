@@ -120,3 +120,43 @@ export function bsFiscalYear(instant: Date): { startYear: number; label: string 
   const startYear = month >= 4 ? year : year - 1;
   return { startYear, label: `${startYear}/${pad((startYear + 1) % 100)}` };
 }
+
+/** The instant a BS date starts in Nepal (00:00 NPT), as a Date. */
+export function bsStartInstant(bs: CalendarDate): Date {
+  const ad = bsToAd(bs);
+  return new Date(Date.UTC(ad.year, ad.month - 1, ad.day) - NEPAL_OFFSET_MS);
+}
+
+/**
+ * A fiscal year as [start, end) instants: 1 Shrawan of `startYear` to 1 Shrawan of the next year.
+ * Throws RangeError when the year isn't fully inside the calendar table.
+ */
+export function fiscalYearBounds(startYear: number): { start: Date; end: Date; label: string } {
+  return {
+    start: bsStartInstant({ year: startYear, month: 4, day: 1 }),
+    end: bsStartInstant({ year: startYear + 1, month: 4, day: 1 }),
+    label: `${startYear}/${pad((startYear + 1) % 100)}`,
+  };
+}
+
+/** Fiscal years the table can describe completely, newest first: [2084, 2083, ...]. */
+export function supportedFiscalYears(): number[] {
+  const years: number[] = [];
+  for (let y = LAST_BS_YEAR - 1; y >= FIRST_BS_YEAR; y--) years.push(y);
+  return years;
+}
+
+/** "2083-08" for grouping by BS month. */
+export function bsMonthKey(instant: Date): string {
+  const { year, month } = toBs(instant);
+  return `${year}-${pad(month)}`;
+}
+
+/** The 12 months of a fiscal year, Shrawan to Asar: [{ key: "2083-04", label: "Shrawan 2083" }, ...]. */
+export function fiscalYearMonths(startYear: number): { key: string; label: string }[] {
+  return Array.from({ length: 12 }, (_, i) => {
+    const month = ((i + 3) % 12) + 1; // 4..12, then 1..3
+    const year = month >= 4 ? startYear : startYear + 1;
+    return { key: `${year}-${pad(month)}`, label: `${BS_MONTH_NAMES[month - 1]} ${year}` };
+  });
+}

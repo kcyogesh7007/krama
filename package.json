@@ -17,7 +17,8 @@
     "db:migrate": "pnpm --filter @krama/api db:migrate",
     "db:seed": "pnpm --filter @krama/api db:seed",
     "db:studio": "pnpm --filter @krama/api db:studio",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:ui": "pnpm --filter @krama/web test:ui"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",

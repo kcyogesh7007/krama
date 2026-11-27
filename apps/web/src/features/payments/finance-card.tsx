@@ -10,7 +10,13 @@ import { MoneyInput } from '../../components/ui/money-input';
 import { ErrorState, LoadingState } from '../../components/ui/states';
 import { api } from '../../lib/api';
 import { useCan, useUser } from '../../lib/auth';
-import { formatBsDate, formatDate, formatMoney, todayInNepal } from '../../lib/format';
+import {
+  formatBsDate,
+  formatDate,
+  formatMoney,
+  instantForNepalDate,
+  todayInNepal,
+} from '../../lib/format';
 import { errorMessage } from '../../lib/forms';
 import { queryKeys } from '../../lib/queries';
 import type { CaseFinance, Payment, Refund, RefundStatus } from '../../lib/types';
@@ -26,9 +32,6 @@ export const REFUND_TONE: Record<RefundStatus, 'warning' | 'primary' | 'success'
 
 const textarea =
   'block w-full rounded-md border border-border px-3 py-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none';
-
-/** A date picked in Nepal, sent as noon Nepal time (safely inside that day in UTC too). */
-const nepalNoon = (date: string) => `${date}T12:00:00+05:45`;
 
 type Dialog =
   | { kind: 'pay' }
@@ -314,7 +317,7 @@ function RecordPaymentDialog({
           method,
           referenceNumber: referenceNumber.trim(),
           payerName: payerName.trim() || null,
-          receivedAt: nepalNoon(date),
+          receivedAt: instantForNepalDate(date),
         },
       }),
     onSuccess: async () => {
@@ -502,7 +505,11 @@ function MarkPaidDialog({
     mutationFn: () =>
       api(`/refunds/${refund.id}/mark-paid`, {
         method: 'POST',
-        body: { method, referenceNumber: referenceNumber.trim(), paidAt: nepalNoon(date) },
+        body: {
+          method,
+          referenceNumber: referenceNumber.trim(),
+          paidAt: instantForNepalDate(date),
+        },
       }),
     onSuccess: async () => {
       await onDone();

@@ -76,3 +76,13 @@ export function formatBytes(bytes: number): string {
 export function todayInNepal(now: number): string {
   return new Date(now + (5 * 60 + 45) * 60_000).toISOString().slice(0, 10);
 }
+
+/**
+ * A date picked in a form (Nepal calendar day) -> the instant to send to the API.
+ * Today means "now" (noon would be in the future for anything recorded in the morning, which
+ * the API rightly refuses); earlier days mean noon Nepal time, safely inside that day.
+ * Call it when submitting, not while rendering.
+ */
+export function instantForNepalDate(date: string): string {
+  return date === todayInNepal(Date.now()) ? new Date().toISOString() : `${date}T12:00:00+05:45`;
+}

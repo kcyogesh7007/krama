@@ -50,9 +50,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   // On page load, the httpOnly refresh cookie (if any) gets us a fresh access token.
+  // No session on load is not a sign-out: nothing user-specific is cached yet, and clearing the
+  // cache here would cancel queries that public pages (enquiry form, agreement link) already
+  // started, leaving them on "Loading…" forever.
   useEffect(() => {
     session.onEnded(signedOut);
-    void refreshSession().then((res) => (res ? signedIn(res) : signedOut()));
+    void refreshSession().then((res) =>
+      res ? signedIn(res) : setState({ status: 'anonymous', user: null }),
+    );
   }, [signedIn, signedOut]);
 
   const value = useMemo<AuthContextValue>(
